@@ -485,7 +485,7 @@
         }
 
         /* ---------- Speaker (1 menit) ---------- */
-        function triggerSpeaker(reason, forceReset = false, silent = false) {
+        function triggerSpeaker(reason, forceReset = false, silent = false, trackNum = 1) {
             if (actuatorState.spkActive && !forceReset) {
                 if (spkRemainingSeconds < 10) spkRemainingSeconds = SPK_DURATION_SECONDS;
                 return;
@@ -495,7 +495,7 @@
             actuatorState.spkActive = true;
             actuatorState.spkReason = reason || "Terdeteksi Hama • Suara Pengusir Aktif (60 detik)";
             updateSpeakerUI();
-            if (!silent) sendCmd('strobo', 1);
+            if (!silent) sendCmd('audio', trackNum || 1);
             if (!forceReset) {
                 GentaAlert.toast({
                     icon: 'warning',
@@ -524,7 +524,7 @@
             actuatorState.spkActive = false;
             actuatorState.spkReason = reason || "Frekuensi predator & pengacau pendengaran standby.";
             updateSpeakerUI();
-            if ((wasActive || forceSend) && !silent) sendCmd('strobo', 0);
+            if ((wasActive || forceSend) && !silent) sendCmd('audio', 0);
         }
 
         function triggerTestSpeaker1Menit(e) {
@@ -615,14 +615,14 @@
                 if (actuatorState.spkActive) stopSpeaker("Bypass Keamanan (Meredam Suara untuk Petani/Manusia)");
             } else if (threatType === "BURUNG") {
                 threatLevel = "high";
-                triggerSpeaker(`🚨 Terdeteksi Burung di ${sectorLabel} (${distance}cm) • Suara Predator Aktif 1 Menit`, false);
+                triggerSpeaker(`🚨 Terdeteksi Burung di ${sectorLabel} (${distance}cm) • Suara Predator Aktif 1 Menit`, false, false, 1);
             } else if (threatType === "HEWAN") {
                 threatLevel = "high";
-                triggerSpeaker(`🚨 Terdeteksi Tikus/Hewan di ${sectorLabel} • Frekuensi Pengacau Aktif 1 Menit`, false);
+                triggerSpeaker(`🚨 Terdeteksi Tikus/Hewan di ${sectorLabel} • Frekuensi Pengacau Aktif 1 Menit`, false, false, 2);
             } else if (soundLevel > micAlarmThreshold()) {
                 threatLevel = "high";
                 threatType = "SUARA BISING";
-                triggerSpeaker(`🚨 Suara Bising Lahan (${soundLevel} dB) • Audio Repeller Triggered (1 Menit)`, false);
+                triggerSpeaker(`🚨 Suara Bising Lahan (${soundLevel} dB) • Audio Repeller Triggered (1 Menit)`, false, false, 1);
             } else if (actuatorState.spkActive && spkRemainingSeconds > 0) {
                 threatLevel = "warn";
             }
@@ -697,6 +697,85 @@
             else evaluateActuators("AMAN", "-", 0, lastSound);
         }
 
+
+        /* ---------- State of Charge (SoC) Baterai LiFePO4 12V 30Ah ---------- */
+        const LIFEPO4_CAP_MAH = 30000;
+        let jsBattInitialized = false;
+        let jsBattMah = 0;
+        let jsBattLastMs = 0;
+
+        function interpolateLiFePO4SoC(v) {
+            const tbl = [
+                [13.50, 100], [13.35, 90], [13.25, 70], [13.15, 50],
+                [13.00, 30],  [12.80, 20], [12.00, 10], [10.50, 0]
+            ];
+            if (v >= tbl[0][0]) return 100;
+            if (v <= tbl[tbl.length - 1][0]) return 0;
+            for (let i = 0; i < tbl.length - 1; i++) {
+                const [vh, sh] = tbl[i];
+                const [vl, sl] = tbl[i + 1];
+                if (v <= vh && v >= vl) {
+                    return sl + ((v - vl) / (vh - vl)) * (sh - sl);
+                }
+            }
+            return 0;
+        }
+
+        function updateBatterySoCUI(data, v, c, inaOk) {
+            const socEl = $('valBattSoC');
+            const stEl = $('valBattStatus');
+            const mahEl = $('valBattMah');
+            const vEl = $('valBattVoltQuick');
+            const cEl = $('valBattCurrQuick');
+            const fillEl = $('battSocFill');
+            if (!socEl || !stEl) return;
+
+            if (!inaOk) {
+                socEl.innerText = "--%";
+                stEl.innerText = "Offline";
+                stEl.className = "qb-status-pill";
+                if (mahEl) mahEl.innerText = "-- / 30.000 mAh";
+                if (vEl) vEl.innerText = "-- V";
+                if (cEl) cEl.innerText = "-- mA";
+                if (fillEl) fillEl.style.width = "0%";
+                return;
+            }
+
+            const curr = (c !== null) ? c : 0;
+            let soc = toNum(data.soc);
+            let mah = toNum(data.mah);
+            let status = data.batt_status || (curr > 100 ? "Charging" : "Idle/Standby");
+
+            if (soc === null || mah === null) {
+                const nowMs = Date.now();
+                if (!jsBattInitialized) {
+                    jsBattMah = (interpolateLiFePO4SoC(v) / 100) * LIFEPO4_CAP_MAH;
+                    jsBattLastMs = nowMs;
+                    jsBattInitialized = true;
+                }
+                if (v >= 14.30 && curr < 300) {
+                    jsBattMah = LIFEPO4_CAP_MAH;
+                } else if (curr > 100) {
+                    const dtHours = (nowMs - jsBattLastMs) / 3600000;
+                    jsBattMah = Math.max(0, Math.min(LIFEPO4_CAP_MAH, jsBattMah + curr * dtHours));
+                } else {
+                    jsBattMah = (interpolateLiFePO4SoC(v) / 100) * LIFEPO4_CAP_MAH;
+                }
+                jsBattLastMs = nowMs;
+                mah = jsBattMah;
+                soc = (jsBattMah / LIFEPO4_CAP_MAH) * 100;
+            }
+
+            const socClamped = Math.max(0, Math.min(100, soc));
+            socEl.innerText = socClamped.toFixed(1) + "%";
+            socEl.style.color = socClamped <= 20 ? "var(--wine-soft)" : "var(--lime-fg)";
+            stEl.innerText = status;
+            stEl.className = "qb-status-pill " + (status === "Charging" ? "is-charging" : "is-idle");
+            if (mahEl) mahEl.innerText = Math.round(mah).toLocaleString('id-ID') + " / 30.000 mAh";
+            if (vEl) vEl.innerText = v.toFixed(2) + " V";
+            if (cEl) cEl.innerText = curr.toFixed(0) + " mA";
+            if (fillEl) fillEl.style.width = socClamped.toFixed(1) + "%";
+        }
 
         /* ---------- Cerminkan ringkasan Dash ke halaman Farm ---------- */
         function syncFarmSummary() {
@@ -2048,6 +2127,7 @@
             $('valPress').innerText = validReading(p) ? p.toFixed(0) : "--";
             $('valAlt').innerText = validReading(alt) ? alt.toFixed(1) : "--";
             $('valBatt').innerText = inaOk ? v.toFixed(1) : "--";
+            updateBatterySoCUI(data, v, c, inaOk);
             const shunt = toNum(data.v_shnt);
             $('valShunt').innerText = shunt !== null ? shunt.toFixed(2) : "--";
             $('valCurrent').innerText = validReading(c) ? c.toFixed(1) : "--";
@@ -2109,8 +2189,8 @@
                     syncManualModeUI(fwManual, false);
                 }
             }
-            if (data.uv !== undefined) {
-                hwUv = (data.uv === 1 || data.uv === true);
+            if (data.uv !== undefined || data.uv2 !== undefined) {
+                hwUv = (data.uv === 1 || data.uv === true || data.uv2 === 1 || data.uv2 === true);
             }
 
             if (isRadarUpdated) updateSectorDisplay();

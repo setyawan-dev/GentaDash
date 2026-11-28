@@ -118,60 +118,90 @@
 
         <!-- ========== TAB 1: FARM ========== -->
         <main id="tab1" class="tab-content active">
-            <!-- PEST DETECTION & MONITORING -->
-            <div class="glass-card">
+            <!-- QUICK FRAME: BATERAI SoC + PEST DETECTION -->
+            <div class="glass-card quick-frame">
                 <div class="section-header">
-                    <div class="section-title" style="color: var(--wine-soft);">
-                        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 100-6 3 3 0 000 6z" />
-                        </svg>
-                        Pest Detection & Monitoring
+                    <div class="section-title" style="color: var(--lime-fg);">
+                        <svg class="ico ico-md" aria-hidden="true"><use href="#i-bolt"/></svg>
+                        Quick
                     </div>
-                    <span class="section-badge">INMP441 / AI</span>
+                    <span class="section-badge">BATERAI &amp; PEST</span>
                 </div>
 
-                <div class="grid-2">
-                    <div class="metric-card card-purple no-graph">
-                        <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-mic"/></svg>Microphone Lahan</span>
-                        <div class="metric-value-wrap">
-                            <span class="metric-value" id="fmSound">--</span>
-                            <span class="metric-unit">dB</span>
+                <!-- KAPASITAS BATERAI (LiFePO4 12V 30Ah) -->
+                <div class="quick-batt-box">
+                    <div class="qb-top">
+                        <div class="qb-title-wrap">
+                            <span class="qb-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-battery"/></svg> Baterai PLTS • LiFePO4 12V 30Ah</span>
+                            <span class="qb-status-pill" id="valBattStatus">Idle/Standby</span>
                         </div>
-                        <div id="fmMicClass" style="font-size: 9.5px; color: var(--text-muted); margin-top: 4px;">Menunggu data...</div>
+                        <div class="qb-soc-val" id="valBattSoC">--%</div>
                     </div>
-                    <div class="metric-card card-danger no-graph">
-                        <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-cpu"/></svg>Identifikasi AI Pest</span>
-                        <div class="metric-value" id="fmAi" style="font-size: 13px; color: var(--lime-fg); margin-top: 4px;">Standby</div>
-                        <div style="font-size: 9px; color: var(--text-dim); margin-top: 4px;">Sensor Fusion: Radar + Mic</div>
+                    <div class="custom-progress-track" style="height: 8px; margin: 7px 0;">
+                        <div id="battSocFill" class="custom-progress-fill fill-growth" style="width: 0%;"></div>
+                    </div>
+                    <div class="qb-meta-grid">
+                        <span>Tegangan: <b id="valBattVoltQuick">-- V</b></span>
+                        <span>Arus: <b id="valBattCurrQuick">-- mA</b></span>
+                        <span>Kapasitas: <b id="valBattMah">-- / 30.000 mAh</b></span>
                     </div>
                 </div>
 
-                <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); margin: 6px 0 6px 0;">
-                    Deteksi Utama Radar 24GHz:
-                </div>
-                <div class="grid-3" style="text-align: left;">
-                    <div class="metric-card no-graph card-green">
-                        <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-target"/></svg>Objek</span>
-                        <div class="metric-value" id="fmRadState" style="font-size: 12px; color: var(--lime-fg);">KOSONG</div>
+                <!-- PEST DETECTION & MONITORING -->
+                <div class="quick-pest-divider">
+                    <div class="section-header" style="margin-bottom: 8px;">
+                        <div class="section-title" style="color: var(--wine-soft); font-size: 12px;">
+                            <svg width="15" height="15" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11a7 7 0 01-7 7m0 0a7 7 0 01-7-7m7 7v4m0 0H8m4 0h4m-4-8a3 3 0 100-6 3 3 0 000 6z" />
+                            </svg>
+                            Pest Detection &amp; Monitoring
+                        </div>
+                        <span class="section-badge">INMP441 / AI</span>
                     </div>
-                    <div class="metric-card no-graph card-blue">
-                        <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-compass"/></svg>Posisi & Jarak</span>
-                        <div style="font-size: 10px; font-family: var(--mono); line-height: 1.3;">
-                            Arah: <b id="fmRadDir" style="color: var(--blue-soft);">--</b><br>
-                            Jarak: <b id="fmRadDist" style="color: var(--text-main);">-- cm</b>
+
+                    <div class="grid-2">
+                        <div class="metric-card card-purple no-graph">
+                            <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-mic"/></svg>Microphone Lahan</span>
+                            <div class="metric-value-wrap">
+                                <span class="metric-value" id="fmSound">--</span>
+                                <span class="metric-unit">dB</span>
+                            </div>
+                            <div id="fmMicClass" style="font-size: 9.5px; color: var(--text-muted); margin-top: 4px;">Menunggu data...</div>
+                        </div>
+                        <div class="metric-card card-danger no-graph">
+                            <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-cpu"/></svg>Identifikasi AI Pest</span>
+                            <div class="metric-value" id="fmAi" style="font-size: 13px; color: var(--lime-fg); margin-top: 4px;">Standby</div>
+                            <div style="font-size: 9px; color: var(--text-dim); margin-top: 4px;">Sensor Fusion: Radar + Mic</div>
                         </div>
                     </div>
-                    <div class="metric-card no-graph card-danger">
-                        <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-activity"/></svg>Energi</span>
-                        <div style="font-size: 10px; font-family: var(--mono); line-height: 1.3;">
-                            Power: <b id="fmRadNrg" style="color: var(--wine-soft);">0</b><br>
-                            Status: <b id="fmRadNrgS" style="color: var(--text-muted);">Aman</b>
+
+                    <div style="font-size: 11px; font-weight: 700; color: var(--text-muted); margin: 6px 0 6px 0;">
+                        Deteksi Utama Radar 24GHz:
+                    </div>
+                    <div class="grid-3" style="text-align: left; margin-bottom: 0;">
+                        <div class="metric-card no-graph card-green">
+                            <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-target"/></svg>Objek</span>
+                            <div class="metric-value" id="fmRadState" style="font-size: 12px; color: var(--lime-fg);">KOSONG</div>
+                        </div>
+                        <div class="metric-card no-graph card-blue">
+                            <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-compass"/></svg>Posisi &amp; Jarak</span>
+                            <div style="font-size: 10px; font-family: var(--mono); line-height: 1.3;">
+                                Arah: <b id="fmRadDir" style="color: var(--blue-soft);">--</b><br>
+                                Jarak: <b id="fmRadDist" style="color: var(--text-main);">-- cm</b>
+                            </div>
+                        </div>
+                        <div class="metric-card no-graph card-danger">
+                            <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-activity"/></svg>Energi</span>
+                            <div style="font-size: 10px; font-family: var(--mono); line-height: 1.3;">
+                                Power: <b id="fmRadNrg" style="color: var(--wine-soft);">0</b><br>
+                                Status: <b id="fmRadNrgS" style="color: var(--text-muted);">Aman</b>
+                            </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <div class="glass-card">
+            <div class="glass-card actuator-frame">
                 <div class="section-header">
                     <div class="section-title">
                         <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
@@ -184,19 +214,19 @@
                     </button>
                 </div>
 
-                <div class="actuator-overview-grid">
-                    <!-- LAMPU UV -->
+                <div class="actuator-overview-grid farm-stacked">
+                    <!-- LAMPU UV (ATAS) -->
                     <div class="actuator-card uv-card" id="cardUvStatus">
                         <div class="actuator-card-top">
                             <div class="actuator-icon-wrapper"><svg class="ico ico-lg"><use href="#i-bulb"/></svg></div>
+                            <div class="actuator-info" style="flex: 1; padding: 0 8px;">
+                                <h4>Lampu UV Perangkap (2x Relay)</h4>
+                                <p id="descUvStatus">Otomatis menyala malam hari (fototaksis serangga).</p>
+                            </div>
                             <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 3px;">
                                 <span class="actuator-status-pill pill-off" id="badgeUvPill">STANDBY (SIANG)</span>
                                 <span class="night-mode-tag" id="uvScheduleTag">🌙 18:00 - 06:00</span>
                             </div>
-                        </div>
-                        <div class="actuator-info">
-                            <h4>Lampu UV Perangkap</h4>
-                            <p id="descUvStatus">Otomatis menyala pada malam hari (fototaksis serangga).</p>
                         </div>
                         <div class="uv-rays-visualizer" aria-hidden="true">
                             <div class="uv-ray-dot"></div>
@@ -212,18 +242,18 @@
                         </div>
                     </div>
 
-                    <!-- SPEAKER -->
+                    <!-- SPEAKER (BAWAH) -->
                     <div class="actuator-card speaker-card" id="cardSpkStatus">
                         <div class="actuator-card-top">
                             <div class="actuator-icon-wrapper"><svg class="ico ico-lg"><use href="#i-speaker"/></svg></div>
+                            <div class="actuator-info" style="flex: 1; padding: 0 8px;">
+                                <h4>Speaker Akustik (DFPlayer)</h4>
+                                <p id="descSpkStatus">Aktif 1 menit saat hama terdeteksi (burung/tikus).</p>
+                            </div>
                             <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 3px;">
                                 <span class="actuator-status-pill pill-off" id="badgeSpkPill">STANDBY</span>
                                 <span class="cooldown-badge-tag" id="spkCooldownTag">⏱️ 60s Timer</span>
                             </div>
-                        </div>
-                        <div class="actuator-info">
-                            <h4>Speaker Akustik</h4>
-                            <p id="descSpkStatus">Aktif 1 menit saat hama terdeteksi (burung/tikus).</p>
                         </div>
 
                         <div class="spk-cooldown-container">
@@ -260,14 +290,14 @@
                             <span id="intelIcon">🛡️</span>
                             <span id="intelTitle">Area Lahan Terlindungi</span>
                         </span>
-                        <span class="di-desc" id="intelDesc">Radar 24GHz & Mic Akustik aktif memantau pergerakan target di sawah.</span>
+                        <span class="di-desc" id="intelDesc">Radar 24GHz &amp; Mic Akustik aktif memantau pergerakan target di sawah.</span>
                     </div>
                     <div class="threat-level-badge threat-safe" id="intelThreatBadge">AMAN</div>
                 </div>
             </div>
 
             <!-- FASE TANAM -->
-            <div class="glass-card">
+            <div class="glass-card farm-growth-frame">
                 <div class="section-header">
                     <div class="section-title">
                         <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
@@ -496,7 +526,7 @@
             </div>
 
             <!-- RADAR -->
-            <div class="glass-card" style="text-align: center;">
+            <div class="glass-card radar-card-full" style="text-align: center;">
                 <div class="section-header">
                     <div class="section-title">
                         <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
@@ -508,7 +538,9 @@
                     <span class="section-badge" id="radActiveBadge">SYS: ONLINE</span>
                 </div>
 
-                <div class="radar-3d-box">
+                <div class="radar-desktop-split">
+                    <div class="radar-desktop-left">
+                        <div class="radar-3d-box">
                     <div class="radar-hud-overlay">
                         <span>FOV: 360° • MULTI-ZONE</span>
                         <span>FREQ: 24.125 GHz</span>
@@ -535,36 +567,38 @@
                     </div>
                 </div>
 
-                <h4 id="radarStatusText" style="color: var(--lime-fg); font-size: 11.5px; margin: 6px 0 10px 0; text-transform: uppercase; font-weight: 700;">
-                    Scanning Sektor Lahan... (Aman)
-                </h4>
+                        <h4 id="radarStatusText" style="color: var(--lime-fg); font-size: 11.5px; margin: 6px 0 10px 0; text-transform: uppercase; font-weight: 700;">
+                            Scanning Sektor Lahan... (Aman)
+                        </h4>
 
-                <div class="grid-3" style="text-align: left;">
-                    <div class="metric-card no-graph card-green">
-                        <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-target"/></svg>Objek Target</span>
-                        <div class="metric-value" id="radState" style="font-size: 12px; color: var(--lime-fg);">KOSONG</div>
-                    </div>
-                    <div class="metric-card no-graph card-blue">
-                        <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-compass"/></svg>Posisi / Sektor</span>
-                        <div style="font-size: 10px; font-family: var(--mono); line-height: 1.3;">
-                            Jarak: <b id="radDistM" style="color: var(--text-main);">-- cm</b><br>
-                            Arah: <b id="radDistS" style="color: var(--blue-soft);">--</b>
+                        <div class="grid-3" style="text-align: left;">
+                            <div class="metric-card no-graph card-green">
+                                <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-target"/></svg>Objek Target</span>
+                                <div class="metric-value" id="radState" style="font-size: 12px; color: var(--lime-fg);">KOSONG</div>
+                            </div>
+                            <div class="metric-card no-graph card-blue">
+                                <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-compass"/></svg>Posisi / Sektor</span>
+                                <div style="font-size: 10px; font-family: var(--mono); line-height: 1.3;">
+                                    Jarak: <b id="radDistM" style="color: var(--text-main);">-- cm</b><br>
+                                    Arah: <b id="radDistS" style="color: var(--blue-soft);">--</b>
+                                </div>
+                            </div>
+                            <div class="metric-card no-graph card-danger">
+                                <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-activity"/></svg>Energi Gerak</span>
+                                <div style="font-size: 10px; font-family: var(--mono); line-height: 1.3;">
+                                    Power: <b id="radNrgM" style="color: var(--wine-soft);">0</b><br>
+                                    Status: <b id="radNrgS" style="color: var(--text-muted);">Aman</b>
+                                </div>
+                            </div>
                         </div>
                     </div>
-                    <div class="metric-card no-graph card-danger">
-                        <span class="metric-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-activity"/></svg>Energi Gerak</span>
-                        <div style="font-size: 10px; font-family: var(--mono); line-height: 1.3;">
-                            Power: <b id="radNrgM" style="color: var(--wine-soft);">0</b><br>
-                            Status: <b id="radNrgS" style="color: var(--text-muted);">Aman</b>
-                        </div>
-                    </div>
-                </div>
 
-                <div style="text-align: left; margin-top: 10px;">
-                    <div style="font-size: 10.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px;">
-                        📡 Analisis Real-Time 4 Sektor Radar:
+                    <div class="radar-desktop-right" style="text-align: left;">
+                        <div style="font-size: 10.5px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; margin-bottom: 6px;">
+                            📡 Analisis Real-Time 4 Sektor Radar:
+                        </div>
+                        <div id="radarSectorContainer" class="radar-sector-grid"></div>
                     </div>
-                    <div id="radarSectorContainer" class="radar-sector-grid"></div>
                 </div>
             </div>
         </main>
