@@ -538,8 +538,8 @@
         #tab1 .actuator-icon-wrapper .ico { width: 15px; height: 15px; }
         #tab1 .actuator-status-pill { font-size: 7.5px; padding: 2px 6px; }
         #tab1 .night-mode-tag, #tab1 .cooldown-badge-tag { font-size: 7px; padding: 1px 5px; }
-        #tab1 .actuator-info h4 { font-size: 10.5px; }
-        #tab1 .actuator-info p { font-size: 8.5px; line-height: 1.3; }
+        #tab1 .actuator-info h4 { font-size: 11px; margin-bottom: 0; }
+        #tab1 .actuator-info p { display: none; }
         #tab1 .uv-rays-visualizer, #tab1 .soundwave-visualizer { display: none; }
         #tab1 .spk-cooldown-container { margin-top: 5px; padding: 4px 6px; }
         #tab1 .spk-cooldown-header { margin-bottom: 3px; }
@@ -554,22 +554,20 @@
             border: 1px solid var(--border-subtle);
             border-left: 3px solid var(--lime-fill);
             border-radius: var(--radius-md);
-            padding: 10px 12px;
-            margin-bottom: 12px;
+            padding: 8px 10px;
+            margin-bottom: 10px;
         }
         .qb-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-        .qb-title-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+        .qb-title-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
         .qb-label { font-size: 10.5px; font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 5px; }
         .qb-status-pill {
             display: inline-block; width: fit-content;
-            font-size: 8.5px; font-weight: 700; padding: 2px 7px; border-radius: var(--radius-full);
+            font-size: 8px; font-weight: 700; padding: 2px 6px; border-radius: var(--radius-full);
             background: var(--ov-soft); color: var(--text-muted); border: 1px solid var(--border-subtle);
         }
         .qb-status-pill.is-charging { background: var(--blue-bg); color: var(--blue-soft); border-color: var(--blue-line); }
         .qb-status-pill.is-idle { background: var(--lime-bg); color: var(--lime-fg); border-color: var(--lime-line); }
-        .qb-soc-val { font-family: var(--mono); font-size: 20px; font-weight: 800; color: var(--lime-fg); line-height: 1; }
-        .qb-meta-grid { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; font-size: 9.5px; font-family: var(--mono); color: var(--text-muted); }
-        .qb-meta-grid b { color: var(--text-main); }
+        .qb-soc-val { font-family: var(--mono); font-size: 15px; font-weight: 700; color: var(--lime-fg); line-height: 1; }
         .quick-pest-divider { padding-top: 10px; border-top: 1px dashed var(--border-subtle); }
 
         /* --- DEFENSE INTEL --- */

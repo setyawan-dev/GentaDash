@@ -128,22 +128,17 @@
                     <span class="section-badge">BATERAI &amp; PEST</span>
                 </div>
 
-                <!-- KAPASITAS BATERAI (LiFePO4 12V 30Ah) -->
+                <!-- KAPASITAS BATERAI -->
                 <div class="quick-batt-box">
                     <div class="qb-top">
                         <div class="qb-title-wrap">
-                            <span class="qb-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-battery"/></svg> Baterai PLTS • LiFePO4 12V 30Ah</span>
+                            <span class="qb-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-battery"/></svg> Baterai</span>
                             <span class="qb-status-pill" id="valBattStatus">Idle/Standby</span>
                         </div>
                         <div class="qb-soc-val" id="valBattSoC">--%</div>
                     </div>
-                    <div class="custom-progress-track" style="height: 8px; margin: 7px 0;">
+                    <div class="custom-progress-track" style="height: 6px; margin-top: 6px;">
                         <div id="battSocFill" class="custom-progress-fill fill-growth" style="width: 0%;"></div>
-                    </div>
-                    <div class="qb-meta-grid">
-                        <span>Tegangan: <b id="valBattVoltQuick">-- V</b></span>
-                        <span>Arus: <b id="valBattCurrQuick">-- mA</b></span>
-                        <span>Kapasitas: <b id="valBattMah">-- / 30.000 mAh</b></span>
                     </div>
                 </div>
 
@@ -220,8 +215,8 @@
                         <div class="actuator-card-top">
                             <div class="actuator-icon-wrapper"><svg class="ico ico-lg"><use href="#i-bulb"/></svg></div>
                             <div class="actuator-info" style="flex: 1; padding: 0 8px;">
-                                <h4>Lampu UV Perangkap (2x Relay)</h4>
-                                <p id="descUvStatus">Otomatis menyala malam hari (fototaksis serangga).</p>
+                                <h4>Lampu UV</h4>
+                                <p id="descUvStatus" class="sr-only-tab1"></p>
                             </div>
                             <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 3px;">
                                 <span class="actuator-status-pill pill-off" id="badgeUvPill">STANDBY (SIANG)</span>
@@ -247,8 +242,8 @@
                         <div class="actuator-card-top">
                             <div class="actuator-icon-wrapper"><svg class="ico ico-lg"><use href="#i-speaker"/></svg></div>
                             <div class="actuator-info" style="flex: 1; padding: 0 8px;">
-                                <h4>Speaker Akustik (DFPlayer)</h4>
-                                <p id="descSpkStatus">Aktif 1 menit saat hama terdeteksi (burung/tikus).</p>
+                                <h4>Speaker Akustik</h4>
+                                <p id="descSpkStatus" class="sr-only-tab1"></p>
                             </div>
                             <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 3px;">
                                 <span class="actuator-status-pill pill-off" id="badgeSpkPill">STANDBY</span>
