@@ -1070,50 +1070,49 @@
 
         .defense-intel-box { border-left-color: var(--lime-fill); }
         ::selection { background: var(--blue); color: #fff; }
-        /* ===== Bar navigasi bawah (mobile-first, rapi) ===== */
+        /* ===== Bar navigasi bawah melayang (floating pill ala X/Twitter) ===== */
         .bottom-nav {
             left: 50%; right: auto;
-            width: 100%;
-            max-width: 480px;
+            bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+            width: calc(100% - 24px);
+            max-width: 440px;
             transform: translateX(-50%);
             margin: 0;
             display: grid;
             grid-template-columns: repeat(6, 1fr);
             gap: 2px;
             align-items: stretch;
-            padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)) 8px;
+            padding: 6px;
             background: var(--bg-surface);
-            border-top: 1px solid var(--border-strong);
-            border-radius: 18px 18px 0 0;
-            box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.18);
+            background: color-mix(in srgb, var(--bg-surface) 84%, transparent);
+            -webkit-backdrop-filter: blur(16px) saturate(140%);
+            backdrop-filter: blur(16px) saturate(140%);
+            border: 1px solid var(--border-strong);
+            border-radius: var(--radius-full);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.32), 0 2px 8px rgba(0, 0, 0, 0.16);
         }
         .nav-btn {
             flex: none;
             min-width: 0;
-            height: 52px;
-            padding: 6px 2px 4px;
-            gap: 3px;
+            height: 46px;
+            padding: 4px 2px;
+            gap: 2px;
             justify-content: center;
-            font-size: 10px;
+            font-size: 9.5px;
             font-weight: 600;
             letter-spacing: 0.2px;
             line-height: 1;
-            border-radius: 14px;
+            border-radius: var(--radius-full);
             color: var(--text-muted);
             -webkit-tap-highlight-color: transparent;
             transition: color 0.2s, background-color 0.2s, transform 0.1s;
         }
-        .nav-btn svg { width: 21px; height: 21px; stroke-width: 1.9; }
+        .nav-btn svg { width: 20px; height: 20px; stroke-width: 1.9; }
         .nav-btn span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .nav-btn:active { transform: scale(0.94); }
         .nav-btn.active { color: var(--lime-fg); background: var(--lime-bg); }
         .nav-btn.active svg { stroke: var(--lime-fg); }
-        .nav-btn::after {
-            bottom: auto; top: -7px;
-            width: 22px; height: 3px;
-            border-radius: 0 0 4px 4px;
-            background: var(--lime-fill);
-        }
+        .nav-btn::after { display: none; }
         /* tanpa kotak fokus saat disentuh/diklik; tetap ada untuk keyboard */
         .nav-btn:focus { outline: none; }
         .nav-btn:focus-visible { outline: 2px solid var(--blue-soft); outline-offset: -2px; }
@@ -1195,14 +1194,14 @@
         html.is-swiping, html.is-swiping body { -webkit-user-select: none; user-select: none; }
         html.is-swiping .tab-content.active { will-change: transform, opacity; }
 
-        /* --- Indikator geser pada bilah navigasi (menggantikan kotak aktif statis) --- */
+        /* --- Indikator geser pada bilah navigasi (kapsul melayang) --- */
         .bottom-nav .nav-pill {
             position: absolute;
             top: 6px;
-            bottom: calc(6px + env(safe-area-inset-bottom, 0px));
-            left: 8px;
-            width: calc((100% - 16px - (var(--nav-n, 6) - 1) * 2px) / var(--nav-n, 6));
-            border-radius: 14px;
+            bottom: 6px;
+            left: 6px;
+            width: calc((100% - 12px - (var(--nav-n, 6) - 1) * 2px) / var(--nav-n, 6));
+            border-radius: var(--radius-full);
             background: var(--lime-bg);
             border: 1px solid var(--lime-line);
             transform: translate3d(calc(var(--nav-idx, 0) * (100% + 2px)), 0, 0);
@@ -1211,15 +1210,7 @@
             z-index: 0;
             will-change: transform;
         }
-        .bottom-nav .nav-pill::after {
-            content: '';
-            position: absolute;
-            top: -7px; left: 50%;
-            width: 22px; height: 3px;
-            margin-left: -11px;
-            border-radius: 0 0 4px 4px;
-            background: var(--lime-fill);
-        }
+        .bottom-nav .nav-pill::after { display: none; }
         .bottom-nav.is-dragging .nav-pill { transition: none; }
         .bottom-nav .nav-btn { z-index: 1; }
         .bottom-nav .nav-btn.active { background: transparent; }
@@ -1446,7 +1437,7 @@
         .ga-toasts {
             position: fixed;
             left: 0; right: 0;
-            bottom: calc(80px + env(safe-area-inset-bottom, 0px));
+            top: calc(14px + env(safe-area-inset-top, 0px));
             z-index: 2500;
             display: flex;
             flex-direction: column;
@@ -1475,7 +1466,7 @@
             animation: gaToastIn 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1) backwards;
         }
         .ga-toast.is-dragging { cursor: grabbing; transition: none; }
-        .ga-toast.ga-toast-out { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.97); transition: opacity 0.2s, transform 0.2s; }
+        .ga-toast.ga-toast-out { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.97); transition: opacity 0.2s, transform 0.2s; }
         .ga-toast-logo { position: relative; width: 40px; height: 40px; flex-shrink: 0; }
         .ga-toast .ga-logo { width: 40px; height: 40px; animation: none; pointer-events: none; }
         .ga-toast .ga-badge { width: 17px; height: 17px; right: -5px; bottom: -3px; border-width: 1px; box-shadow: 0 0 0 2px var(--bg-card); animation-delay: 0.1s; }
@@ -1511,7 +1502,7 @@
         @keyframes gaTimer { from { transform: scaleX(1); } to { transform: scaleX(0); } }
         @keyframes gaSpin { to { transform: rotate(360deg); } }
         @keyframes gaShake { 10%, 90% { transform: translate3d(-1px, 0, 0); } 20%, 80% { transform: translate3d(2px, 0, 0); } 30%, 50%, 70% { transform: translate3d(-4px, 0, 0); } 40%, 60% { transform: translate3d(4px, 0, 0); } }
-        @keyframes gaToastIn { from { opacity: 0; transform: translate3d(0, 14px, 0) scale(0.96); } to { opacity: 1; transform: none; } }
+        @keyframes gaToastIn { from { opacity: 0; transform: translate3d(0, -14px, 0) scale(0.96); } to { opacity: 1; transform: none; } }
 
         @media (max-width: 360px) {
             .ga-dialog { padding-left: 16px; padding-right: 16px; }
@@ -1528,7 +1519,7 @@
                 padding: 16px 24px 104px 24px;
             }
             .header-center h1 { font-size: 12px; letter-spacing: 1px; }
-            .bottom-nav { max-width: 680px; }
+            .bottom-nav { max-width: 560px; bottom: 16px; }
 
             .tab-content.active {
                 display: grid;
