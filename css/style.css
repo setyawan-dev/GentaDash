@@ -530,22 +530,24 @@
         .spk-test-btn { border-color: var(--lime-line); color: var(--lime-fg); background: var(--lime-bg); }
         .spk-test-btn:hover { background: var(--lime-bg-hover); }
 
-        /* --- Farm: kartu aktuator (UV & Speaker) dibuat ringkas & tersusun atas-bawah --- */
-        #tab1 .actuator-overview-grid.farm-stacked { grid-template-columns: 1fr; gap: 8px; margin-bottom: 8px; }
-        #tab1 .actuator-card { padding: 9px 10px; border-top-width: 2px; }
-        #tab1 .actuator-card-top { margin-bottom: 4px; align-items: center; }
-        #tab1 .actuator-icon-wrapper { width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0; }
-        #tab1 .actuator-icon-wrapper .ico { width: 15px; height: 15px; }
-        #tab1 .actuator-status-pill { font-size: 7.5px; padding: 2px 6px; }
-        #tab1 .night-mode-tag, #tab1 .cooldown-badge-tag { font-size: 7px; padding: 1px 5px; }
-        #tab1 .actuator-info h4 { font-size: 11px; margin-bottom: 0; }
+        /* --- Farm: kartu aktuator (UV & Speaker) split kanan-kiri ringkas --- */
+        #tab1 .actuator-overview-grid.farm-stacked { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-bottom: 8px; }
+        #tab1 .actuator-card { padding: 8px; border-top-width: 2px; min-width: 0; }
+        #tab1 .actuator-card-top { margin-bottom: 5px; align-items: flex-start; gap: 4px; }
+        #tab1 .actuator-icon-wrapper { width: 24px; height: 24px; border-radius: 7px; flex-shrink: 0; }
+        #tab1 .actuator-icon-wrapper .ico { width: 13px; height: 13px; }
+        #tab1 .actuator-status-pill { font-size: 7px; padding: 2px 5px; }
+        #tab1 .night-mode-tag, #tab1 .cooldown-badge-tag { font-size: 6.5px; padding: 1px 4px; }
+        #tab1 .actuator-info h4 { font-size: 10px; margin-bottom: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         #tab1 .actuator-info p { display: none; }
         #tab1 .uv-rays-visualizer, #tab1 .soundwave-visualizer { display: none; }
         #tab1 .spk-cooldown-container { margin-top: 5px; padding: 4px 6px; }
-        #tab1 .spk-cooldown-header { margin-bottom: 3px; }
-        #tab1 .spk-cooldown-track { height: 4px; }
+        #tab1 .spk-cooldown-header { margin-bottom: 2px; }
+        #tab1 .spk-cooldown-label { font-size: 7.5px; }
+        #tab1 .spk-cooldown-timer { font-size: 9px; }
+        #tab1 .spk-cooldown-track { height: 3px; }
         #tab1 .actuator-card-footer { margin-top: 6px; }
-        #tab1 .mini-card-action-btn { padding: 5px 8px; font-size: 9px; }
+        #tab1 .mini-card-action-btn { padding: 4px 6px; font-size: 8.5px; }
         #tab1 .defense-intel-box { padding: 8px 10px; }
 
         /* --- Quick Frame: Battery SoC & Pest Detection --- */

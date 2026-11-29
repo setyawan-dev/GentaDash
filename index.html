@@ -210,18 +210,18 @@
                 </div>
 
                 <div class="actuator-overview-grid farm-stacked">
-                    <!-- LAMPU UV (ATAS) -->
+                    <!-- LAMPU UV (KIRI) -->
                     <div class="actuator-card uv-card" id="cardUvStatus">
                         <div class="actuator-card-top">
                             <div class="actuator-icon-wrapper"><svg class="ico ico-lg"><use href="#i-bulb"/></svg></div>
-                            <div class="actuator-info" style="flex: 1; padding: 0 8px;">
-                                <h4>Lampu UV</h4>
-                                <p id="descUvStatus" class="sr-only-tab1"></p>
-                            </div>
-                            <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 3px;">
-                                <span class="actuator-status-pill pill-off" id="badgeUvPill">STANDBY (SIANG)</span>
+                            <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px;">
+                                <span class="actuator-status-pill pill-off" id="badgeUvPill">STANDBY</span>
                                 <span class="night-mode-tag" id="uvScheduleTag">🌙 18:00 - 06:00</span>
                             </div>
+                        </div>
+                        <div class="actuator-info">
+                            <h4>Lampu UV</h4>
+                            <p id="descUvStatus" class="sr-only-tab1"></p>
                         </div>
                         <div class="uv-rays-visualizer" aria-hidden="true">
                             <div class="uv-ray-dot"></div>
@@ -232,23 +232,23 @@
                         </div>
                         <div class="actuator-card-footer">
                             <button type="button" class="mini-card-action-btn uv-mode-btn" onclick="toggleSimulasiMalam(event)" id="btnSimMalam">
-                                <span id="btnSimMalamText">🌙 Tes Mode Malam</span>
+                                <span id="btnSimMalamText">🌙 Tes Malam</span>
                             </button>
                         </div>
                     </div>
 
-                    <!-- SPEAKER (BAWAH) -->
+                    <!-- SPEAKER (KANAN) -->
                     <div class="actuator-card speaker-card" id="cardSpkStatus">
                         <div class="actuator-card-top">
                             <div class="actuator-icon-wrapper"><svg class="ico ico-lg"><use href="#i-speaker"/></svg></div>
-                            <div class="actuator-info" style="flex: 1; padding: 0 8px;">
-                                <h4>Speaker Akustik</h4>
-                                <p id="descSpkStatus" class="sr-only-tab1"></p>
-                            </div>
-                            <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 3px;">
+                            <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px;">
                                 <span class="actuator-status-pill pill-off" id="badgeSpkPill">STANDBY</span>
-                                <span class="cooldown-badge-tag" id="spkCooldownTag">⏱️ 60s Timer</span>
+                                <span class="cooldown-badge-tag" id="spkCooldownTag">⏱️ 60s</span>
                             </div>
+                        </div>
+                        <div class="actuator-info">
+                            <h4>Speaker Akustik</h4>
+                            <p id="descSpkStatus" class="sr-only-tab1"></p>
                         </div>
 
                         <div class="spk-cooldown-container">
