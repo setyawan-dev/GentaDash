@@ -485,7 +485,7 @@
         }
 
         /* ---------- Speaker (1 menit) ---------- */
-        function triggerSpeaker(reason, forceReset = false, silent = false, trackNum = 1) {
+        function triggerSpeaker(reason, forceReset = false, silent = false, trackNum = 1, vol = null) {
             if (actuatorState.spkActive && !forceReset) {
                 if (spkRemainingSeconds < 10) spkRemainingSeconds = SPK_DURATION_SECONDS;
                 return;
@@ -495,7 +495,10 @@
             actuatorState.spkActive = true;
             actuatorState.spkReason = reason || "Terdeteksi Hama • Suara Pengusir Aktif (60 detik)";
             updateSpeakerUI();
-            if (!silent) sendCmd('audio', trackNum || 1);
+            if (!silent) {
+                const extra = (vol !== null && vol !== undefined && !isNaN(Number(vol))) ? { vol: Number(vol) } : null;
+                sendCmd('audio', trackNum || 1, extra);
+            }
             if (!forceReset) {
                 GentaAlert.toast({
                     icon: 'warning',
@@ -1214,7 +1217,101 @@
             if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
         }
 
-        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeChart(); });
+        let fixedVolume = (() => {
+            const v = parseInt(lsGet('fixedVolume'), 10);
+            return (!isNaN(v) && v >= 0 && v <= 30) ? v : 30;
+        })();
+        let overrideVolume = (() => {
+            const v = parseInt(lsGet('overrideVolume'), 10);
+            return (!isNaN(v) && v >= 0 && v <= 30) ? v : fixedVolume;
+        })();
+
+        function syncVolumeUI() {
+            const fvPct = Math.round((fixedVolume / 30) * 100);
+            if ($('fixedVolSlider')) $('fixedVolSlider').value = fixedVolume;
+            if ($('fixedVolBadge')) $('fixedVolBadge').innerText = `${fixedVolume} / 30`;
+            if ($('fixedVolPct')) $('fixedVolPct').innerText = `${fvPct}%`;
+
+            const ovPct = Math.round((overrideVolume / 30) * 100);
+            if ($('overrideVolSlider')) $('overrideVolSlider').value = overrideVolume;
+            if ($('overrideVolBadge')) $('overrideVolBadge').innerText = `${overrideVolume} / 30 (${ovPct}%)`;
+        }
+
+        function previewFixedVolume(val) {
+            const v = Math.max(0, Math.min(30, parseInt(val, 10) || 0));
+            fixedVolume = v;
+            syncVolumeUI();
+        }
+
+        function applyFixedVolume(val) {
+            const v = Math.max(0, Math.min(30, parseInt(val, 10) || 0));
+            fixedVolume = v;
+            lsSet('fixedVolume', String(v));
+            syncVolumeUI();
+            sendCmd('vol_fixed', v);
+            syncSpeakerTracksToCloud();
+            notifyCmd('Volume Tetap Disimpan', `Volume otomatis DFPlayer diset ke ${v} / 30`, 'vol-fixed');
+        }
+
+        function previewOverrideVolume(val) {
+            const v = Math.max(0, Math.min(30, parseInt(val, 10) || 0));
+            overrideVolume = v;
+            syncVolumeUI();
+        }
+
+        function applyOverrideVolume(val) {
+            const v = Math.max(0, Math.min(30, parseInt(val, 10) || 0));
+            overrideVolume = v;
+            lsSet('overrideVolume', String(v));
+            syncVolumeUI();
+            if (actuatorState.isManual) {
+                sendCmd('vol_override', v);
+            }
+        }
+
+        function openAcousticModal() {
+            renderAcousticSelect();
+            syncVolumeUI();
+            if (typeof window.syncTracksFromCloud === 'function') window.syncTracksFromCloud();
+            $('acousticModal').style.display = 'flex';
+        }
+
+        function closeAcousticModal() {
+            if ($('acousticModal')) $('acousticModal').style.display = 'none';
+        }
+
+        function playSelectedAcoustic() {
+            const sel = $('acousticTrackSelect');
+            if (!sel || !sel.value) {
+                GentaAlert.toast({ icon: 'warning', title: 'Belum ada suara', text: 'Silakan daftarkan suara terlebih dahulu.' });
+                return;
+            }
+            const trackNum = parseInt(sel.value, 10);
+            const found = speakerTracks.find((p) => Number(p.track) === trackNum);
+            const label = found ? found.label : ('Track ' + trackNum);
+            const padTrack = String(trackNum).padStart(3, '0');
+            const vol = $('overrideVolSlider') ? Math.max(0, Math.min(30, parseInt($('overrideVolSlider').value, 10) || 0)) : overrideVolume;
+            overrideVolume = vol;
+            lsSet('overrideVolume', String(vol));
+
+            if (!actuatorState.isManual) {
+                syncManualModeUI(true, true);
+            }
+            triggerSpeaker(`Manual Override • ${label} (Track ${padTrack} • Vol ${vol}/30)`, true, false, trackNum, vol);
+            notifyCmd('Memutar & Override Akustik', `${padTrack} — ${label} (Vol ${vol}/30)`, 'spk-play');
+        }
+
+        function stopAcousticFromModal() {
+            stopSpeaker("Dihentikan Manual dari Pemutar Akustik", false, true);
+            notifyCmd('Speaker Dihentikan', 'Pemutaran audio dihentikan.', 'spk-stop');
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeChart();
+                closeAcousticModal();
+            }
+        });
 
         /* ---------- Navigasi tab + geser (swipe) antar halaman ---------- */
         const TabNav = (function () {
@@ -1690,10 +1787,32 @@
         }
         function delMicProfile(idx) { micProfiles.splice(idx, 1); saveProfiles(); }
 
-        let speakerTracks = loadList('speakerTracks', [
-            { track: 1, label: "Suara Predator Elang", isAlarm: true },
-            { track: 2, label: "Ultrasonik 22-25kHz", isAlarm: true }
-        ]);
+        const DEFAULT_SPEAKER_TRACKS = [
+            { track: 1, label: "Suara Elang Pengusir Burung #1", isAlarm: true },
+            { track: 2, label: "Ultrasonik Pengusir Tikus #1", isAlarm: true },
+            { track: 3, label: "Ultrasonik Pengusir Tikus #2", isAlarm: true },
+            { track: 4, label: "Suara Elang Pengusir Burung #2", isAlarm: true }
+        ];
+        let speakerTracks = loadList('speakerTracks', DEFAULT_SPEAKER_TRACKS);
+        let speakerTracksUpdatedAt = Number(lsGet('speakerTracksUpdatedAt')) || 0;
+
+        function renderAcousticSelect() {
+            const sel = $('acousticTrackSelect');
+            if (!sel) return;
+            const prevVal = sel.value;
+            const sorted = speakerTracks.slice().sort((a, b) => Number(a.track) - Number(b.track));
+            if (sorted.length === 0) {
+                sel.innerHTML = '<option value="">Belum ada suara terdaftar</option>';
+                return;
+            }
+            sel.innerHTML = sorted.map((p) => {
+                const tr = String(Number(p.track)).padStart(3, '0');
+                return `<option value="${Number(p.track)}">${tr} — ${esc(p.label)}</option>`;
+            }).join('');
+            if (prevVal && sorted.some((p) => String(p.track) === String(prevVal))) {
+                sel.value = prevVal;
+            }
+        }
 
         function renderSpeakerTracks() {
             let html = "";
@@ -1712,29 +1831,31 @@
             });
             $('listSpeakerTracks').innerHTML = html;
             $('dynamicAudioButtons').innerHTML = diagHtml;
+            renderAcousticSelect();
         }
 
         function addSpeakerTrack() {
             GentaAlert.fire({
                 icon: 'info',
                 title: 'Tambah track speaker',
-                text: 'Nomor track sesuai urutan file MP3 pada kartu DFPlayer.',
+                text: 'Nomor track sesuai urutan file MP3 pada kartu DFPlayer (mis. 0005.mp3 = 5, 0010.mp3 = 10).',
                 fields: [
-                    { name: 'track', type: 'number', label: 'Nomor track MP3', placeholder: 'mis. 3', min: 1, max: 3000 },
-                    { name: 'label', type: 'text', label: 'Nama audio', placeholder: 'mis. Suara predator', maxLength: 40 }
+                    { name: 'track', type: 'number', label: 'Nomor track MP3', placeholder: 'mis. 5', min: 1, max: 3000 },
+                    { name: 'label', type: 'text', label: 'Nama audio / lagu', placeholder: 'mis. Suara sirine sawah', maxLength: 40 }
                 ],
                 showCancelButton: true,
                 confirmButtonText: 'Simpan',
                 cancelButtonText: 'Batal'
             }).then((r) => {
                 if (!r.isConfirmed) return;
-                speakerTracks.push({ track: r.values.track, label: r.values.label, isAlarm: false });
+                speakerTracks.push({ track: Number(r.values.track), label: String(r.values.label).trim(), isAlarm: false });
                 saveProfiles();
-                GentaAlert.toast({ icon: 'success', title: 'Track ditambahkan', text: 'Track ' + r.values.track + ' • ' + r.values.label });
+                syncSpeakerTracksToCloud();
+                GentaAlert.toast({ icon: 'success', title: 'Track ditambahkan & disinkronkan', text: 'Track ' + r.values.track + ' • ' + r.values.label });
             });
         }
-        function toggleAlarmMode(idx, checked) { speakerTracks[idx].isAlarm = checked; saveProfiles(); }
-        function delSpeakerTrack(idx) { speakerTracks.splice(idx, 1); saveProfiles(); }
+        function toggleAlarmMode(idx, checked) { speakerTracks[idx].isAlarm = checked; saveProfiles(); syncSpeakerTracksToCloud(); }
+        function delSpeakerTrack(idx) { speakerTracks.splice(idx, 1); saveProfiles(); syncSpeakerTracksToCloud(); }
 
         let radarProfiles = loadList('radarProfiles', [
             { energy: 30, label: "Burung", exclude: false },
@@ -1794,6 +1915,7 @@
         renderMicProfiles();
         renderSpeakerTracks();
         renderRadarProfiles();
+        syncVolumeUI();
 
         /* ---------- Fase tanam ---------- */
         function calcHST() {
@@ -1892,6 +2014,49 @@
         const topic_command     = "genta/unesa/command";
         const topic_console_req = "genta/unesa/console";
         const topic_console_res = "genta/unesa/console_reply";
+        const topic_tracks      = "genta/unesa/tracks";
+
+        function applySyncedTracks(incomingTracks, updatedAt) {
+            if (!Array.isArray(incomingTracks)) return;
+            const ts = Number(updatedAt) || 0;
+            if (ts > 0 && speakerTracksUpdatedAt > 0 && ts < speakerTracksUpdatedAt) return;
+            const normalized = incomingTracks
+                .filter((t) => t && Number(t.track) > 0 && t.label)
+                .map((t) => ({ track: Number(t.track), label: String(t.label), isAlarm: !!t.isAlarm }));
+            if (JSON.stringify(normalized) !== JSON.stringify(speakerTracks)) {
+                speakerTracks = normalized;
+                lsSet('speakerTracks', JSON.stringify(speakerTracks));
+                renderSpeakerTracks();
+            }
+            if (ts > speakerTracksUpdatedAt) {
+                speakerTracksUpdatedAt = ts;
+                lsSet('speakerTracksUpdatedAt', String(ts));
+            }
+        }
+
+        function syncSpeakerTracksToCloud() {
+            speakerTracksUpdatedAt = Date.now();
+            lsSet('speakerTracksUpdatedAt', String(speakerTracksUpdatedAt));
+            if (client.isConnected()) {
+                try {
+                    const msg = new Paho.MQTT.Message(JSON.stringify({
+                        tracks: speakerTracks,
+                        fixedVolume: fixedVolume,
+                        updatedAt: speakerTracksUpdatedAt
+                    }));
+                    msg.destinationName = topic_tracks;
+                    msg.retained = true;
+                    client.send(msg);
+                } catch (e) {}
+            }
+            if (typeof gasRequest === 'function') {
+                gasRequest({
+                    cmd: "save_config",
+                    tracks: JSON.stringify(speakerTracks),
+                    fixedVol: String(fixedVolume)
+                }).catch(() => {});
+            }
+        }
 
         const mqttLibMissing = (typeof Paho === 'undefined');
         const client = mqttLibMissing
@@ -1992,6 +2157,24 @@
         }
 
         client.onMessageArrived = function (message) {
+            if (message.destinationName === topic_tracks) {
+                try {
+                    const payload = JSON.parse(message.payloadString);
+                    if (payload && Array.isArray(payload.tracks)) {
+                        applySyncedTracks(payload.tracks, payload.updatedAt || 0);
+                    }
+                    if (payload && typeof payload.fixedVolume === 'number') {
+                        const fv = Math.max(0, Math.min(30, payload.fixedVolume));
+                        if (fv !== fixedVolume) {
+                            fixedVolume = fv;
+                            lsSet('fixedVolume', String(fv));
+                            syncVolumeUI();
+                        }
+                    }
+                } catch (e) { /* abaikan paket korup */ }
+                return;
+            }
+
             if (message.destinationName === topic_console_res) {
                 try {
                     const env = JSON.parse(message.payloadString);
@@ -2225,6 +2408,7 @@
                         $('cloudStatusText').innerText = "Genta-IoT Connected • Cloud Link Active";
                         client.subscribe(topic_telemetry);
                         client.subscribe(topic_console_res);
+                        client.subscribe(topic_tracks);
                     },
                     onFailure: () => {
                         mqttConnecting = false;
@@ -2237,12 +2421,13 @@
             }
         }
 
-        function sendCmd(cmd, val) {
+        function sendCmd(cmd, val, extra = null) {
             if (client.isConnected()) {
-                const message = new Paho.MQTT.Message(JSON.stringify({ cmd: cmd, val: val }));
+                const payload = Object.assign({ cmd: cmd, val: val }, extra || {});
+                const message = new Paho.MQTT.Message(JSON.stringify(payload));
                 message.destinationName = topic_command;
                 client.send(message);
-                appendWebSerial(`[MQTT TX] ${cmd} = ${val}`);
+                appendWebSerial(`[MQTT TX] ${cmd} = ${val}${extra ? ' ' + JSON.stringify(extra) : ''}`);
             } else {
                 appendWebSerial(`[MQTT TX GAGAL] ${cmd} = ${val} (tidak terhubung)`);
             }
@@ -2481,9 +2666,21 @@
                     } else if ($('plantDate').value) {
                         window.calcHST();
                     }
+                    if (cfg && Array.isArray(cfg.speakerTracks)) {
+                        applySyncedTracks(cfg.speakerTracks, cfg.speakerTracksUpdatedAt || 0);
+                    }
+                    if (cfg && typeof cfg.fixedVol === 'number' && !isNaN(cfg.fixedVol)) {
+                        const fv = Math.max(0, Math.min(30, cfg.fixedVol));
+                        if (fv !== fixedVolume) {
+                            fixedVolume = fv;
+                            lsSet('fixedVolume', String(fv));
+                            syncVolumeUI();
+                        }
+                    }
                 })
                 .catch(() => {});
         }
+        window.syncTracksFromCloud = loadConfigFromDatabase;
         function enableManualOverrideForWa() {
             if (!actuatorState.isManual) {
                 syncManualModeUI(true, true);

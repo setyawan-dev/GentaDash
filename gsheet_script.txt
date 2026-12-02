@@ -273,13 +273,38 @@ function doGet(e) {
     else if (cmd == "save_config") {
       if (p.plantDate !== undefined) props.setProperty("PLANT_DATE", String(p.plantDate));
       if (p.hst !== undefined) updateLiveSystemState(ss, { hst: p.hst, conn: p.conn || "CONNECTED" }, false);
+      if (p.fixedVol !== undefined) {
+        var fv = parseInt(p.fixedVol, 10);
+        if (!isNaN(fv)) {
+          fv = Math.max(0, Math.min(30, fv));
+          props.setProperty("FIXED_VOLUME", String(fv));
+        }
+      }
+      if (p.tracks !== undefined) {
+        try {
+          var parsedTracks = JSON.parse(String(p.tracks));
+          if (Array.isArray(parsedTracks)) {
+            props.setProperty("SPEAKER_TRACKS", JSON.stringify(parsedTracks));
+            props.setProperty("SPEAKER_TRACKS_UPDATED_AT", String(Date.now()));
+          }
+        } catch (eTracks) {}
+      }
       return jsonResponse({ status: "ok", plantDate: props.getProperty("PLANT_DATE") || "" }, p);
     }
     else if (cmd == "get_config") {
       var st = getLiveSystemState(ss);
+      var rawTracks = props.getProperty("SPEAKER_TRACKS");
+      var tracksArr = null;
+      if (rawTracks) {
+        try { tracksArr = JSON.parse(rawTracks); } catch (eT) { tracksArr = null; }
+      }
+      var rawVol = props.getProperty("FIXED_VOLUME");
       return jsonResponse({
         status: "ok",
         plantDate: props.getProperty("PLANT_DATE") || "",
+        speakerTracks: tracksArr,
+        speakerTracksUpdatedAt: Number(props.getProperty("SPEAKER_TRACKS_UPDATED_AT")) || 0,
+        fixedVol: rawVol !== null ? Number(rawVol) : null,
         uv: st.uv,
         spk: st.spk,
         mode: st.mode,

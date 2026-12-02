@@ -238,7 +238,7 @@
                     </div>
 
                     <!-- SPEAKER (KANAN) -->
-                    <div class="actuator-card speaker-card" id="cardSpkStatus">
+                    <div class="actuator-card speaker-card is-clickable" id="cardSpkStatus" role="button" tabindex="0" aria-label="Buka pemutar suara akustik" onclick="openAcousticModal()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openAcousticModal();}">
                         <div class="actuator-card-top">
                             <div class="actuator-icon-wrapper"><svg class="ico ico-lg"><use href="#i-speaker"/></svg></div>
                             <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px;">
@@ -763,6 +763,27 @@
             <div class="glass-card">
                 <div class="section-header">
                     <div class="section-title">
+                        <svg class="ico ico-md" aria-hidden="true"><use href="#i-speaker"/></svg>
+                        Volume Tetap Speaker (DFPlayer)
+                    </div>
+                    <span class="section-badge" id="fixedVolBadge">30 / 30</span>
+                </div>
+                <p style="font-size: 10px; color: var(--text-muted); margin-bottom: 10px;">
+                    Mengatur volume tetap untuk sistem pengusir hama otomatis dan volume awal saat perangkat menyala (skala DFPlayer 0–30). Tersinkronisasi ke semua pengguna.
+                </p>
+                <div class="volume-slider-box">
+                    <div class="volume-slider-head">
+                        <span>0 (Senyap)</span>
+                        <span id="fixedVolPct" style="color: var(--lime-fg); font-weight: 700;">100%</span>
+                        <span>30 (Maks)</span>
+                    </div>
+                    <input type="range" id="fixedVolSlider" class="volume-range" min="0" max="30" value="30" aria-label="Volume tetap speaker" oninput="previewFixedVolume(this.value)" onchange="applyFixedVolume(this.value)">
+                </div>
+            </div>
+
+            <div class="glass-card">
+                <div class="section-header">
+                    <div class="section-title">
                         <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                         </svg>
@@ -823,6 +844,36 @@
                 <p style="font-size: 9.5px; color: var(--text-muted);">Riwayat data live telemetri 20 pembacaan terakhir</p>
                 <div class="chart-wrapper">
                     <canvas id="sensorChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- MODAL PEMUTAR AKUSTIK -->
+        <div class="modal-overlay" id="acousticModal" onclick="if(event.target===this) closeAcousticModal();">
+            <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="acousticModalTitle">
+                <button type="button" class="modal-close-btn" onclick="closeAcousticModal()" aria-label="Tutup pemutar akustik">✕</button>
+                <h3 id="acousticModalTitle" style="font-size: 14px; font-weight: 700; color: var(--lime-fg); margin-bottom: 2px;">🔊 Pemutaran Suara Akustik</h3>
+                <p style="font-size: 10px; color: var(--text-muted); margin-bottom: 12px;">Pilih suara yang sudah didaftarkan untuk langsung meng-override dan memutar audio di speaker.</p>
+
+                <label for="acousticTrackSelect" class="acoustic-field-label">Daftar Suara Terdaftar</label>
+                <select id="acousticTrackSelect" class="acoustic-select" aria-label="Pilih lagu atau suara"></select>
+
+                <div class="volume-slider-box" style="margin-top: 12px;">
+                    <div class="volume-slider-head">
+                        <label for="overrideVolSlider" style="font-weight: 600; color: var(--text-main);">Volume Override / Variasi</label>
+                        <span id="overrideVolBadge" style="color: var(--lime-fg); font-weight: 700;">30 / 30 (100%)</span>
+                    </div>
+                    <input type="range" id="overrideVolSlider" class="volume-range" min="0" max="30" value="30" aria-label="Volume override speaker" oninput="previewOverrideVolume(this.value)" onchange="applyOverrideVolume(this.value)">
+                </div>
+
+                <div class="acoustic-modal-actions">
+                    <button type="button" class="btn-primary acoustic-play-btn" id="btnPlayAcoustic" onclick="playSelectedAcoustic()">▶ Play &amp; Override</button>
+                    <button type="button" class="btn-outline btn-danger" onclick="stopAcousticFromModal()">⏹ Stop</button>
+                </div>
+
+                <div class="acoustic-modal-footer">
+                    <span id="acousticSyncHint" style="font-size: 9.5px; color: var(--text-muted);">Daftar suara tersinkronisasi untuk semua pengguna.</span>
+                    <button type="button" class="btn-outline" style="padding: 5px 10px; font-size: 10.5px;" onclick="addSpeakerTrack()">+ Daftar Suara</button>
                 </div>
             </div>
         </div>

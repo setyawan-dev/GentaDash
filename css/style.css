@@ -944,6 +944,72 @@
 
         .chart-wrapper { position: relative; height: 240px; width: 100%; margin-top: 14px; }
 
+        .speaker-card.is-clickable { cursor: pointer; }
+        .speaker-card.is-clickable:hover { border-color: var(--lime-fill); }
+
+        .acoustic-field-label {
+            display: block;
+            font-size: 10.5px;
+            font-weight: 600;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+        .acoustic-select {
+            width: 100%;
+            padding: 10px 12px;
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-strong);
+            background: var(--bg-app);
+            color: var(--text-main);
+            font-size: 12.5px;
+            font-family: inherit;
+            outline: none;
+            cursor: pointer;
+        }
+        .acoustic-select:focus {
+            border-color: var(--lime-fill);
+            box-shadow: 0 0 0 2px var(--lime-bg);
+        }
+        .acoustic-modal-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 12px;
+        }
+        .acoustic-play-btn {
+            flex: 1;
+            justify-content: center;
+        }
+        .acoustic-modal-footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            margin-top: 14px;
+            padding-top: 10px;
+            border-top: 1px solid var(--border-subtle);
+        }
+
+        .volume-slider-box {
+            background: var(--bg-app);
+            border: 1px solid var(--border-subtle);
+            border-radius: var(--radius-sm);
+            padding: 10px 12px;
+        }
+        .volume-slider-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 10px;
+            color: var(--text-muted);
+            margin-bottom: 6px;
+        }
+        .volume-range {
+            width: 100%;
+            accent-color: var(--lime-fill);
+            cursor: pointer;
+            height: 6px;
+        }
+
         .terminal-box {
             background: var(--dark-panel);
             color: #b8d94e;
