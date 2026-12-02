@@ -1264,7 +1264,7 @@
             overrideVolume = v;
             lsSet('overrideVolume', String(v));
             syncVolumeUI();
-            if (actuatorState.isManual) {
+            if (actuatorState.spkActive || actuatorState.isManual) {
                 sendCmd('vol_override', v);
             }
         }
@@ -1294,10 +1294,8 @@
             overrideVolume = vol;
             lsSet('overrideVolume', String(vol));
 
-            if (!actuatorState.isManual) {
-                syncManualModeUI(true, true);
-            }
-            triggerSpeaker(`Manual Override • ${label} (Track ${padTrack} • Vol ${vol}/30)`, true, false, trackNum, vol);
+            // Override hanya untuk speaker akustik (tanpa mengubah status LED NeoPixel / lampu UV)
+            triggerSpeaker(`Override Akustik • ${label} (Track ${padTrack} • Vol ${vol}/30)`, true, false, trackNum, vol);
             notifyCmd('Memutar & Override Akustik', `${padTrack} — ${label} (Vol ${vol}/30)`, 'spk-play');
         }
 
