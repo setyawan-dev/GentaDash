@@ -420,6 +420,534 @@
         function lsGet(key) { try { return localStorage.getItem(key); } catch (e) { return null; } }
         function lsSet(key, val) { try { localStorage.setItem(key, val); } catch (e) { /* storage tidak tersedia */ } }
         function lsRemove(key) { try { localStorage.removeItem(key); } catch (e) { /* abaikan */ } }
+
+        /* ---------- Sistem Keamanan & Otorisasi Perangkat (Google Sheets) ---------- */
+        const authState = {
+            isFullAccess: false,
+            decided: false,
+            deviceId: '',
+            userName: lsGet('genta_user_name') || '',
+            authVersion: lsGet('genta_auth_version') || '',
+            devSession: { authenticated: false, user: '', pass: '' }
+        };
+
+        function getOrCreateDeviceId() {
+            let id = lsGet('genta_device_id');
+            if (!id) {
+                const rand = (window.crypto && typeof window.crypto.randomUUID === 'function')
+                    ? window.crypto.randomUUID()
+                    : (Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10));
+                id = 'DEV-' + rand;
+                lsSet('genta_device_id', id);
+            }
+            authState.deviceId = id;
+            return id;
+        }
+
+        function getDeviceSummary() {
+            const ua = String(navigator.userAgent || 'Browser').replace(/\s+/g, ' ');
+            const plat = navigator.platform || '';
+            const scr = (window.screen && window.screen.width) ? (window.screen.width + 'x' + window.screen.height) : '';
+            return (plat + ' ' + scr + ' ' + ua).trim().slice(0, 110);
+        }
+
+        function togglePwVis(inputId, btn) {
+            const inp = $(inputId);
+            if (!inp) return;
+            const show = inp.type === 'password';
+            inp.type = show ? 'text' : 'password';
+            if (btn) btn.textContent = show ? '🙈' : '👁️';
+        }
+
+        function applyAccessUI() {
+            const full = !!authState.isFullAccess;
+            document.body.classList.toggle('is-readonly', !full);
+
+            const pill = $('btnAccessMode');
+            if (pill) {
+                pill.classList.toggle('full-access', full);
+                pill.classList.toggle('readonly', !full);
+                const uLabel = authState.userName ? ` (${authState.userName})` : '';
+                pill.textContent = full ? `🔓 Full Akses${uLabel}` : '🔒 Hanya Lihat';
+                pill.title = full ? `Perangkat memiliki Full Akses${uLabel}` : 'Mode Hanya Lihat — klik untuk masuk Full Akses';
+            }
+
+            const banner = $('readonlyBanner');
+            if (banner) banner.style.display = full ? 'none' : 'flex';
+
+            const badge = $('settingAccessBadge');
+            if (badge) {
+                badge.textContent = full ? 'FULL AKSES' : 'HANYA LIHAT';
+                badge.style.color = full ? 'var(--lime-fg)' : 'var(--warn)';
+            }
+            const statusTxt = $('settingDeviceStatusText');
+            if (statusTxt) {
+                const who = authState.userName ? ` • User: ${authState.userName}` : '';
+                statusTxt.textContent = full
+                    ? `Full Akses Aktif${who} (Perangkat Terverifikasi)`
+                    : 'Mode Hanya Lihat (Kontrol & Kalibrasi Terkunci)';
+            }
+            const devIdTxt = $('settingDeviceIdText');
+            if (devIdTxt) devIdTxt.textContent = 'Device ID: ' + (authState.deviceId || getOrCreateDeviceId());
+
+            if ($('btnSettingUnlock')) $('btnSettingUnlock').style.display = full ? 'none' : 'inline-flex';
+            if ($('btnSettingLock')) $('btnSettingLock').style.display = full ? 'inline-flex' : 'none';
+
+            if ($('chkManual')) $('chkManual').disabled = !full;
+            if ($('chkMode')) $('chkMode').disabled = !full;
+            if ($('fixedVolSlider')) $('fixedVolSlider').disabled = !full;
+            if ($('overrideVolSlider')) $('overrideVolSlider').disabled = !full;
+            if ($('btnPlayAcoustic')) $('btnPlayAcoustic').disabled = !full;
+            if ($('plantDate')) $('plantDate').disabled = !full;
+
+            document.querySelectorAll('.actuator').forEach((el) => {
+                el.disabled = !full || !actuatorState.isManual;
+            });
+            document.querySelectorAll('#dynamicAudioButtons button').forEach((el) => {
+                el.disabled = !full || !actuatorState.isManual;
+            });
+        }
+
+        function requireFullAccess(actionName, revertCheckboxEl) {
+            if (authState.isFullAccess) return true;
+            if (revertCheckboxEl && typeof revertCheckboxEl.checked === 'boolean') {
+                revertCheckboxEl.checked = !revertCheckboxEl.checked;
+            }
+            GentaAlert.toast({
+                icon: 'warning',
+                title: 'Mode Hanya Lihat',
+                text: (actionName ? actionName + ' memerlukan ' : 'Fitur ini memerlukan ') + 'Full Akses. Masukkan Kode Auth terlebih dahulu.',
+                key: 'readonly-guard'
+            });
+            openAuthModal();
+            return false;
+        }
+
+        function openAuthModal() {
+            const modal = $('authModal');
+            if (!modal) return;
+            if ($('authErrorMsg')) $('authErrorMsg').textContent = '';
+            if ($('authUserNameInput')) $('authUserNameInput').value = authState.userName || '';
+            if ($('authCodeInput')) $('authCodeInput').value = '';
+            if ($('btnCloseAuthModal')) {
+                $('btnCloseAuthModal').style.display = authState.decided ? 'flex' : 'none';
+            }
+            modal.style.display = 'flex';
+            setTimeout(() => {
+                if ($('authUserNameInput') && !$('authUserNameInput').value.trim()) {
+                    $('authUserNameInput').focus();
+                } else if ($('authCodeInput')) {
+                    $('authCodeInput').focus();
+                }
+            }, 60);
+        }
+
+        function closeAuthModal() {
+            if (!authState.decided) return;
+            if ($('authModal')) $('authModal').style.display = 'none';
+        }
+
+        function enterReadOnlyMode() {
+            authState.isFullAccess = false;
+            authState.decided = true;
+            try { sessionStorage.setItem('genta_readonly_chosen', '1'); } catch (e) {}
+            applyAccessUI();
+            if ($('authModal')) $('authModal').style.display = 'none';
+            GentaAlert.toast({
+                icon: 'info',
+                title: 'Mode Hanya Lihat Aktif',
+                text: 'Anda dapat memantau data real-time. Klik "🔒 Hanya Lihat" kapan saja untuk masuk Full Akses.',
+                key: 'access-mode'
+            });
+        }
+
+        function submitAuthCode() {
+            const nameInp = $('authUserNameInput');
+            const inp = $('authCodeInput');
+            const errEl = $('authErrorMsg');
+            const btn = $('btnSubmitAuth');
+            const userName = nameInp ? nameInp.value.trim() : '';
+            const code = inp ? inp.value.trim() : '';
+            if (!userName) {
+                if (errEl) errEl.textContent = 'Masukkan Nama / User terlebih dahulu.';
+                if (nameInp) nameInp.focus();
+                return;
+            }
+            if (!code) {
+                if (errEl) errEl.textContent = 'Masukkan Kode Auth terlebih dahulu.';
+                if (inp) inp.focus();
+                return;
+            }
+            if (errEl) errEl.textContent = '';
+            if (btn) { btn.disabled = true; btn.textContent = '⏳ Memverifikasi...'; }
+
+            const devId = getOrCreateDeviceId();
+            gasRequest({
+                cmd: 'verify_auth',
+                code: code,
+                userName: userName,
+                deviceId: devId,
+                deviceInfo: getDeviceSummary()
+            }).then((res) => {
+                if (res && res.authorized) {
+                    authState.isFullAccess = true;
+                    authState.decided = true;
+                    authState.userName = String(res.userName || userName);
+                    authState.authVersion = String(res.authVersion || '1');
+                    lsSet('genta_full_access', '1');
+                    lsSet('genta_user_name', authState.userName);
+                    lsSet('genta_auth_version', authState.authVersion);
+                    try { sessionStorage.removeItem('genta_readonly_chosen'); } catch (e) {}
+                    applyAccessUI();
+                    if ($('authModal')) $('authModal').style.display = 'none';
+                    GentaAlert.toast({
+                        icon: 'success',
+                        title: `Selamat datang, ${authState.userName}!`,
+                        text: 'Full Akses aktif dan perangkat ini akan diingat otomatis.',
+                        key: 'access-mode'
+                    });
+                } else {
+                    if (errEl) errEl.textContent = (res && res.message) ? res.message : 'Kode Auth salah. Silakan coba lagi.';
+                    if (inp) { inp.focus(); inp.select(); }
+                }
+            }).catch((err) => {
+                if (errEl) errEl.textContent = 'Gagal terhubung ke server Google Sheets: ' + err.message;
+            }).finally(() => {
+                if (btn) { btn.disabled = false; btn.textContent = '🔓 Masuk Full Akses'; }
+            });
+        }
+
+        function lockDeviceToReadOnly() {
+            GentaAlert.confirm({
+                icon: 'question',
+                title: 'Kunci perangkat ke Mode Hanya Lihat?',
+                text: 'Akses kontrol pada perangkat ini akan dicabut hingga Kode Auth dimasukkan kembali.',
+                confirmButtonText: 'Ya, kunci',
+                cancelButtonText: 'Batal'
+            }).then((ok) => {
+                if (!ok) return;
+                const devId = getOrCreateDeviceId();
+                lsRemove('genta_full_access');
+                lsRemove('genta_auth_version');
+                authState.isFullAccess = false;
+                authState.decided = true;
+                try { sessionStorage.setItem('genta_readonly_chosen', '1'); } catch (e) {}
+                applyAccessUI();
+                gasRequest({ cmd: 'revoke_device', deviceId: devId }).catch(() => {});
+                GentaAlert.toast({ icon: 'info', title: 'Perangkat dikunci', text: 'Sekarang dalam Mode Hanya Lihat.' });
+            });
+        }
+
+        function loginDeveloper() {
+            const uInp = $('devLoginUser');
+            const pInp = $('devLoginPass');
+            const errEl = $('devLoginError');
+            const btn = $('btnDevLogin');
+            const u = uInp ? uInp.value.trim() : '';
+            const pw = pInp ? pInp.value : '';
+            if (!u || !pw) {
+                if (errEl) errEl.textContent = 'Username dan password developer wajib diisi.';
+                return;
+            }
+            if (errEl) errEl.textContent = '';
+            if (btn) { btn.disabled = true; btn.textContent = '⏳ Memeriksa...'; }
+
+            gasRequest({ cmd: 'dev_login', user: u, pass: pw })
+                .then((res) => {
+                    if (res && res.devAuthenticated) {
+                        authState.devSession = { authenticated: true, user: u, pass: pw };
+                        if ($('devLoginBox')) $('devLoginBox').style.display = 'none';
+                        if ($('devControlPanel')) $('devControlPanel').style.display = 'block';
+                        if ($('btnDevLogout')) $('btnDevLogout').style.display = 'inline-flex';
+                        if ($('newAuthCodeInput')) $('newAuthCodeInput').value = res.authCode || '';
+                        if ($('newDevUserInput')) $('newDevUserInput').value = res.devUser || u;
+                        if ($('newDevPassInput')) $('newDevPassInput').value = '';
+                        if ($('confirmDevPassInput')) $('confirmDevPassInput').value = '';
+                        if ($('devSessionInfo')) {
+                            $('devSessionInfo').textContent = `✅ Terautentikasi: ${res.devUser || u} • Device Aktif: ${res.activeDevices ?? 0}`;
+                        }
+                        renderDevDevicesList(res.devices || []);
+                        GentaAlert.toast({ icon: 'success', title: 'Login Developer Berhasil', text: 'Panel pengaturan keamanan terbuka.' });
+                    } else {
+                        if (errEl) errEl.textContent = (res && res.message) ? res.message : 'Username atau password developer salah.';
+                    }
+                })
+                .catch((err) => {
+                    if (errEl) errEl.textContent = 'Gagal terhubung ke Google Sheets: ' + err.message;
+                })
+                .finally(() => {
+                    if (btn) { btn.disabled = false; btn.textContent = '🔐 Login Developer'; }
+                });
+        }
+
+        function logoutDeveloper() {
+            authState.devSession = { authenticated: false, user: '', pass: '' };
+            if ($('devLoginBox')) $('devLoginBox').style.display = 'block';
+            if ($('devControlPanel')) $('devControlPanel').style.display = 'none';
+            if ($('btnDevLogout')) $('btnDevLogout').style.display = 'none';
+            if ($('devLoginPass')) $('devLoginPass').value = '';
+            if ($('devLoginError')) $('devLoginError').textContent = '';
+            GentaAlert.toast({ icon: 'info', title: 'Logout Developer', text: 'Sesi developer ditutup.' });
+        }
+
+        function saveNewAuthCode() {
+            if (!authState.devSession.authenticated) return;
+            const newCode = $('newAuthCodeInput') ? $('newAuthCodeInput').value.trim() : '';
+            const revokeOld = $('chkRevokeOldDevices') ? $('chkRevokeOldDevices').checked : true;
+            if (newCode.length < 4) {
+                GentaAlert.toast({ icon: 'warning', title: 'Kode terlalu pendek', text: 'Kode Auth minimal 4 karakter.' });
+                return;
+            }
+            GentaAlert.loading('Menyimpan Kode Auth…', 'Memperbarui konfigurasi di Google Spreadsheet.');
+            gasRequest({
+                cmd: 'update_auth_code',
+                devUser: authState.devSession.user,
+                devPass: authState.devSession.pass,
+                newAuthCode: newCode,
+                keepDevices: revokeOld ? '0' : '1'
+            }).then((res) => {
+                if (res && res.updated) {
+                    if (revokeOld && authState.isFullAccess) {
+                        // Perbarui otorisasi device developer saat ini agar tidak ikut terkunci
+                        gasRequest({
+                            cmd: 'verify_auth',
+                            code: newCode,
+                            userName: authState.userName || authState.devSession.user || 'Developer',
+                            deviceId: getOrCreateDeviceId(),
+                            deviceInfo: getDeviceSummary()
+                        }).then((vr) => {
+                            if (vr && vr.authorized) {
+                                authState.authVersion = String(vr.authVersion || res.authVersion || '1');
+                                lsSet('genta_auth_version', authState.authVersion);
+                            }
+                            refreshDevDevicesList();
+                        }).catch(() => {});
+                    } else {
+                        refreshDevDevicesList();
+                    }
+                    if ($('devSessionInfo')) {
+                        $('devSessionInfo').textContent = `✅ Terautentikasi: ${authState.devSession.user} • Device Aktif: ${res.activeDevices ?? 0}`;
+                    }
+                    GentaAlert.fire({ icon: 'success', title: 'Kode Auth Diperbarui', text: 'Kode Auth baru telah disimpan di Google Spreadsheet.' });
+                } else {
+                    GentaAlert.fire({ icon: 'error', title: 'Gagal Memperbarui', text: (res && res.message) || 'Tidak dapat memperbarui Kode Auth.' });
+                }
+            }).catch((err) => {
+                GentaAlert.fire({ icon: 'error', title: 'Koneksi Gagal', text: err.message });
+            });
+        }
+
+        function saveNewDevCreds() {
+            if (!authState.devSession.authenticated) return;
+            const newUser = $('newDevUserInput') ? $('newDevUserInput').value.trim() : '';
+            const newPass = $('newDevPassInput') ? $('newDevPassInput').value : '';
+            const confPass = $('confirmDevPassInput') ? $('confirmDevPassInput').value : '';
+            if (newUser.length < 3 || newPass.length < 4) {
+                GentaAlert.toast({ icon: 'warning', title: 'Input tidak valid', text: 'Username min 3 karakter & password min 4 karakter.' });
+                return;
+            }
+            if (newPass !== confPass) {
+                GentaAlert.toast({ icon: 'warning', title: 'Password tidak cocok', text: 'Konfirmasi password baru harus sama.' });
+                return;
+            }
+            GentaAlert.loading('Menyimpan Kredensial…', 'Memperbarui akun developer di Google Spreadsheet.');
+            gasRequest({
+                cmd: 'update_dev_creds',
+                devUser: authState.devSession.user,
+                devPass: authState.devSession.pass,
+                newDevUser: newUser,
+                newDevPass: newPass
+            }).then((res) => {
+                if (res && res.updated) {
+                    authState.devSession.user = newUser;
+                    authState.devSession.pass = newPass;
+                    if ($('newDevPassInput')) $('newDevPassInput').value = '';
+                    if ($('confirmDevPassInput')) $('confirmDevPassInput').value = '';
+                    if ($('devSessionInfo')) {
+                        $('devSessionInfo').textContent = `✅ Terautentikasi: ${newUser}`;
+                    }
+                    GentaAlert.fire({ icon: 'success', title: 'Kredensial Developer Diubah', text: 'Username & password developer berhasil diperbarui.' });
+                } else {
+                    GentaAlert.fire({ icon: 'error', title: 'Gagal Memperbarui', text: (res && res.message) || 'Tidak dapat menyimpan kredensial.' });
+                }
+            }).catch((err) => {
+                GentaAlert.fire({ icon: 'error', title: 'Koneksi Gagal', text: err.message });
+            });
+        }
+
+        function revokeAllDevices() {
+            if (!authState.devSession.authenticated) return;
+            GentaAlert.confirm({
+                icon: 'warning',
+                danger: true,
+                title: 'Cabut semua akses device?',
+                text: 'Semua perangkat yang sebelumnya terverifikasi harus memasukkan ulang Kode Auth.',
+                confirmButtonText: 'Ya, cabut semua',
+                cancelButtonText: 'Batal'
+            }).then((ok) => {
+                if (!ok) return;
+                GentaAlert.loading('Mencabut Akses…', 'Memperbarui daftar perangkat di Google Spreadsheet.');
+                gasRequest({
+                    cmd: 'revoke_all_devices',
+                    devUser: authState.devSession.user,
+                    devPass: authState.devSession.pass
+                }).then((res) => {
+                    if (res && res.updated) {
+                        lsRemove('genta_full_access');
+                        lsRemove('genta_auth_version');
+                        authState.isFullAccess = false;
+                        authState.decided = true;
+                        applyAccessUI();
+                        if ($('devSessionInfo')) {
+                            $('devSessionInfo').textContent = `✅ Terautentikasi: ${authState.devSession.user} • Device Aktif: 0`;
+                        }
+                        refreshDevDevicesList();
+                        GentaAlert.fire({ icon: 'success', title: 'Semua Akses Dicabut', text: 'Seluruh perangkat kini dalam Mode Hanya Lihat.' });
+                    } else {
+                        GentaAlert.fire({ icon: 'error', title: 'Gagal', text: (res && res.message) || 'Tidak dapat mencabut akses.' });
+                    }
+                }).catch((err) => {
+                    GentaAlert.fire({ icon: 'error', title: 'Koneksi Gagal', text: err.message });
+                });
+            });
+        }
+
+        function renderDevDevicesList(devices) {
+            const box = $('devDevicesList');
+            if (!box) return;
+            if (!Array.isArray(devices) || devices.length === 0) {
+                box.innerHTML = '<div style="font-size:10px; color:var(--text-muted); text-align:center; padding:10px;">Belum ada perangkat yang login.</div>';
+                return;
+            }
+            const curDevId = authState.deviceId || getOrCreateDeviceId();
+            box.innerHTML = devices.map((d) => {
+                const isActive = d.status === 'ACTIVE' && d.isCurrentVersion;
+                const badgeCls = isActive ? 'active' : 'revoked';
+                const badgeTxt = isActive ? 'AKTIF' : (d.status === 'REVOKED' ? 'DICABUT' : 'KEDALUWARSA');
+                const isThis = d.deviceId === curDevId ? ' <span class="dev-this-tag">(Perangkat Ini)</span>' : '';
+                const revokeBtn = isActive
+                    ? `<button type="button" class="btn-outline btn-danger" style="padding:2px 7px; font-size:9.5px;" onclick="revokeSingleDevice('${esc(d.deviceId)}')">Cabut</button>`
+                    : '';
+                return `<div class="dev-device-item">
+                    <div class="dev-device-top">
+                        <div class="dev-device-user">👤 ${esc(d.userName || 'Pengguna')}${isThis}</div>
+                        <div style="display:flex; align-items:center; gap:6px;">
+                            <span class="dev-status-pill ${badgeCls}">${badgeTxt}</span>
+                            ${revokeBtn}
+                        </div>
+                    </div>
+                    <div class="dev-device-meta">📱 ${esc(d.deviceInfo || '-')}</div>
+                    <div class="dev-device-times">
+                        <span>🆔 ${esc(d.deviceId)}</span>
+                        <span>🕒 Login Pertama: <b>${esc(d.firstVerified || '-')}</b></span>
+                        <span>⏱️ Terakhir Aktif: <b>${esc(d.lastSeen || '-')}</b></span>
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function refreshDevDevicesList() {
+            if (!authState.devSession.authenticated) return;
+            const box = $('devDevicesList');
+            if (box) box.innerHTML = '<div style="font-size:10px; color:var(--text-muted); text-align:center; padding:8px;">Memuat daftar perangkat...</div>';
+            gasRequest({
+                cmd: 'get_devices',
+                devUser: authState.devSession.user,
+                devPass: authState.devSession.pass
+            }).then((res) => {
+                if (res && res.authorized) {
+                    if ($('devSessionInfo')) {
+                        $('devSessionInfo').textContent = `✅ Terautentikasi: ${authState.devSession.user} • Device Aktif: ${res.activeDevices ?? 0}`;
+                    }
+                    renderDevDevicesList(res.devices || []);
+                }
+            }).catch((err) => {
+                if (box) box.innerHTML = `<div style="font-size:10px; color:var(--wine-soft); text-align:center; padding:8px;">Gagal memuat: ${esc(err.message)}</div>`;
+            });
+        }
+
+        function revokeSingleDevice(targetDeviceId) {
+            if (!authState.devSession.authenticated || !targetDeviceId) return;
+            GentaAlert.confirm({
+                icon: 'warning',
+                danger: true,
+                title: 'Cabut akses perangkat ini?',
+                text: 'Pengguna pada perangkat tersebut harus memasukkan Kode Auth kembali.',
+                confirmButtonText: 'Ya, cabut',
+                cancelButtonText: 'Batal'
+            }).then((ok) => {
+                if (!ok) return;
+                gasRequest({
+                    cmd: 'revoke_device_admin',
+                    devUser: authState.devSession.user,
+                    devPass: authState.devSession.pass,
+                    targetDeviceId: targetDeviceId
+                }).then((res) => {
+                    if (res && res.updated) {
+                        if (targetDeviceId === getOrCreateDeviceId()) {
+                            lsRemove('genta_full_access');
+                            lsRemove('genta_auth_version');
+                            authState.isFullAccess = false;
+                            authState.decided = true;
+                            applyAccessUI();
+                        }
+                        if ($('devSessionInfo')) {
+                            $('devSessionInfo').textContent = `✅ Terautentikasi: ${authState.devSession.user} • Device Aktif: ${res.activeDevices ?? 0}`;
+                        }
+                        renderDevDevicesList(res.devices || []);
+                        GentaAlert.toast({ icon: 'success', title: 'Akses Perangkat Dicabut' });
+                    }
+                }).catch((err) => {
+                    GentaAlert.toast({ icon: 'error', title: 'Gagal', text: err.message });
+                });
+            });
+        }
+
+        function initAuthSystem() {
+            const devId = getOrCreateDeviceId();
+            const savedFull = lsGet('genta_full_access') === '1';
+            const savedVer = lsGet('genta_auth_version') || '';
+
+            if (savedFull) {
+                authState.isFullAccess = true;
+                authState.decided = true;
+                applyAccessUI();
+                gasRequest({ cmd: 'check_auth', deviceId: devId, authVersion: savedVer })
+                    .then((res) => {
+                        if (res && res.authorized) {
+                            if (res.userName) {
+                                authState.userName = String(res.userName);
+                                lsSet('genta_user_name', authState.userName);
+                            }
+                            if (res.authVersion) {
+                                authState.authVersion = String(res.authVersion);
+                                lsSet('genta_auth_version', authState.authVersion);
+                            }
+                            applyAccessUI();
+                        } else if (res && res.authorized === false) {
+                            lsRemove('genta_full_access');
+                            lsRemove('genta_auth_version');
+                            authState.isFullAccess = false;
+                            authState.decided = false;
+                            applyAccessUI();
+                            GentaAlert.toast({ icon: 'warning', title: 'Sesi Akses Berakhir', text: 'Kode Auth telah diubah. Silakan masukkan Kode Auth baru.' });
+                            openAuthModal();
+                        }
+                    })
+                    .catch(() => {
+                        // Jika offline sementara, pertahankan status lokal perangkat yang sudah terverifikasi
+                    });
+            } else {
+                let roChosen = false;
+                try { roChosen = sessionStorage.getItem('genta_readonly_chosen') === '1'; } catch (e) {}
+                authState.isFullAccess = false;
+                authState.decided = roChosen;
+                applyAccessUI();
+                if (!roChosen) {
+                    openAuthModal();
+                }
+            }
+        }
         function loadList(key, fallback) {
             try {
                 const v = JSON.parse(lsGet(key));
@@ -467,6 +995,7 @@
 
         function toggleSimulasiMalam(e) {
             if (e) e.stopPropagation();
+            if (!requireFullAccess('Mengubah simulasi mode malam / lampu UV')) return;
             simulatedNight = (simulatedNight === null) ? !isNightMode() : !simulatedNight;
             updateNightStatusUI();
             checkActuatorsSchedule();
@@ -532,6 +1061,7 @@
 
         function triggerTestSpeaker1Menit(e) {
             if (e) e.stopPropagation();
+            if (!requireFullAccess('Menyalakan tes speaker')) return;
             triggerSpeaker("Uji Pengetesan Suara Akustik • Cooldown 1 Menit Aktif", true);
         }
 
@@ -930,6 +1460,7 @@
         /* ---------- Simulasi demo ---------- */
         let simInterval = null;
         function toggleSimulasiDeteksi() {
+            if (!requireFullAccess('Menjalankan simulasi deteksi')) return;
             const btn = $('btnDemoSim');
             if (actuatorState.simulationActive) {
                 actuatorState.simulationActive = false;
@@ -981,17 +1512,19 @@
             actuatorState.isManual = isManual;
             if ($('chkManual')) $('chkManual').checked = isManual;
 
+            const canControl = !!authState.isFullAccess && isManual;
             document.querySelectorAll('.actuator').forEach((el) => {
-                el.disabled = !isManual;
+                el.disabled = !canControl;
             });
             document.querySelectorAll('#dynamicAudioButtons button').forEach((el) => {
-                el.disabled = !isManual;
+                el.disabled = !canControl;
             });
 
-            if (notifyHardware) sendCmd('manual', isManual ? 1 : 0);
+            if (notifyHardware && authState.isFullAccess) sendCmd('manual', isManual ? 1 : 0);
         }
 
         function toggleManualMode(isManual) {
+            if (!requireFullAccess('Mengubah Mode Manual Override', $('chkManual'))) return;
             syncManualModeUI(isManual, true);
 
             if (!isManual) {
@@ -1011,6 +1544,7 @@
         }
 
         function handleUvManual(isChecked) {
+            if (!requireFullAccess('Mengubah Lampu UV', $('chkUv'))) return;
             sendCmd('uv', isChecked ? 1 : 0);
             setActuatorState({
                 uvActive: isChecked,
@@ -1021,15 +1555,18 @@
         }
 
         function handleSpkManual(isChecked) {
+            if (!requireFullAccess('Mengubah Speaker Akustik', $('chkStrobo'))) return;
             if (isChecked) triggerSpeaker("Diaktifkan Manual oleh Pengguna (Uji 1 Menit)", true);
             else stopSpeaker("Dimatikan Manual oleh Pengguna", false, true);
         }
 
         function applyNeoPixel() {
+            if (!requireFullAccess('Mengubah warna NeoPixel')) return;
             sendCmd('neo', parseInt($('neoColorSel').value, 10));
         }
 
         function toggleSystemMode(isCalibrate) {
+            if (!requireFullAccess('Mengubah Mode Kalibrasi Sensor', $('chkMode'))) return;
             if (isCalibrate) {
                 GentaAlert.confirm({
                     icon: 'warning',
@@ -1058,6 +1595,7 @@
         }
 
         function confirmReboot() {
+            if (!requireFullAccess('Melakukan reboot perangkat')) return;
             GentaAlert.confirm({
                 icon: 'warning',
                 danger: true,
@@ -1238,6 +1776,10 @@
         }
 
         function applyFixedVolume(val) {
+            if (!requireFullAccess('Mengubah volume tetap speaker')) {
+                syncVolumeUI();
+                return;
+            }
             const v = Math.max(0, Math.min(30, parseInt(val, 10) || 0));
             fixedVolume = v;
             lsSet('fixedVolume', String(v));
@@ -1254,6 +1796,10 @@
         }
 
         function applyOverrideVolume(val) {
+            if (!requireFullAccess('Mengubah volume override speaker')) {
+                syncVolumeUI();
+                return;
+            }
             const v = Math.max(0, Math.min(30, parseInt(val, 10) || 0));
             overrideVolume = v;
             lsSet('overrideVolume', String(v));
@@ -1275,6 +1821,7 @@
         }
 
         function playSelectedAcoustic() {
+            if (!requireFullAccess('Memutar & override suara speaker')) return;
             const sel = $('acousticTrackSelect');
             if (!sel || !sel.value) {
                 GentaAlert.toast({ icon: 'warning', title: 'Belum ada suara', text: 'Silakan daftarkan suara terlebih dahulu.' });
@@ -1294,6 +1841,7 @@
         }
 
         function stopAcousticFromModal() {
+            if (!requireFullAccess('Menghentikan suara speaker')) return;
             stopSpeaker("Dihentikan Manual dari Pemutar Akustik", false, true);
             notifyCmd('Speaker Dihentikan', 'Pemutaran audio dihentikan.', 'spk-stop');
         }
@@ -1302,6 +1850,7 @@
             if (e.key === 'Escape') {
                 closeChart();
                 closeAcousticModal();
+                closeAuthModal();
             }
         });
 
@@ -1662,6 +2211,7 @@
         }
 
         function addWaNumber() {
+            if (!requireFullAccess('Menambahkan nomor WhatsApp')) return;
             const no = $('inpWaNumber').value.replace(/[^0-9]/g, '');
             if (!no || no.length < 10 || (!no.startsWith('62') && !no.startsWith('08'))) {
                 GentaAlert.fire({ icon: 'warning', title: 'Format nomor belum sesuai', text: 'Gunakan format 628xxx (minimal 10 digit).' });
@@ -1717,6 +2267,7 @@
         }
 
         function delWaNumber(no) {
+            if (!requireFullAccess('Menghapus nomor WhatsApp')) return;
             GentaAlert.confirm({
                 icon: 'warning',
                 danger: true,
@@ -1759,6 +2310,7 @@
         }
 
         function addMicProfile() {
+            if (!requireFullAccess('Menambah kalibrasi ambang batas mic')) return;
             GentaAlert.fire({
                 icon: 'info',
                 title: 'Tambah ambang batas mic',
@@ -1777,7 +2329,10 @@
                 GentaAlert.toast({ icon: 'success', title: 'Ambang batas ditambahkan', text: '> ' + r.values.db + ' dB • ' + r.values.label });
             });
         }
-        function delMicProfile(idx) { micProfiles.splice(idx, 1); saveProfiles(); }
+        function delMicProfile(idx) {
+            if (!requireFullAccess('Menghapus kalibrasi mic')) return;
+            micProfiles.splice(idx, 1); saveProfiles();
+        }
 
         const DEFAULT_SPEAKER_TRACKS = [
             { track: 1, label: "Suara Elang Pengusir Burung #1", isAlarm: true },
@@ -1819,14 +2374,20 @@
                         <button type="button" class="btn-outline btn-danger" style="padding:2px 7px; font-size:10px;" aria-label="Hapus track" onclick="delSpeakerTrack(${idx})">✖</button>
                     </div>
                 </div>`;
-                diagHtml += `<button type="button" class="btn-outline actuator" onclick="sendCmd('audio', ${Number(p.track)})" ${actuatorState.isManual ? "" : "disabled"} style="font-size: 11px;">▶ ${esc(p.label)}</button>`;
+                diagHtml += `<button type="button" class="btn-outline actuator" onclick="playManualAudioTrack(${Number(p.track)})" ${(authState.isFullAccess && actuatorState.isManual) ? "" : "disabled"} style="font-size: 11px;">▶ ${esc(p.label)}</button>`;
             });
             $('listSpeakerTracks').innerHTML = html;
             $('dynamicAudioButtons').innerHTML = diagHtml;
             renderAcousticSelect();
         }
 
+        function playManualAudioTrack(trackNum) {
+            if (!requireFullAccess('Memutar suara speaker')) return;
+            sendCmd('audio', trackNum);
+        }
+
         function addSpeakerTrack() {
+            if (!requireFullAccess('Menambah track speaker')) return;
             GentaAlert.fire({
                 icon: 'info',
                 title: 'Tambah track speaker',
@@ -1846,8 +2407,17 @@
                 GentaAlert.toast({ icon: 'success', title: 'Track ditambahkan & disinkronkan', text: 'Track ' + r.values.track + ' • ' + r.values.label });
             });
         }
-        function toggleAlarmMode(idx, checked) { speakerTracks[idx].isAlarm = checked; saveProfiles(); syncSpeakerTracksToCloud(); }
-        function delSpeakerTrack(idx) { speakerTracks.splice(idx, 1); saveProfiles(); syncSpeakerTracksToCloud(); }
+        function toggleAlarmMode(idx, checked) {
+            if (!requireFullAccess('Mengubah mode alarm track')) {
+                renderSpeakerTracks();
+                return;
+            }
+            speakerTracks[idx].isAlarm = checked; saveProfiles(); syncSpeakerTracksToCloud();
+        }
+        function delSpeakerTrack(idx) {
+            if (!requireFullAccess('Menghapus track speaker')) return;
+            speakerTracks.splice(idx, 1); saveProfiles(); syncSpeakerTracksToCloud();
+        }
 
         let radarProfiles = loadList('radarProfiles', [
             { energy: 30, label: "Burung", exclude: false },
@@ -1874,6 +2444,7 @@
         }
 
         function addRadarProfile() {
+            if (!requireFullAccess('Menambah profil kalibrasi radar')) return;
             GentaAlert.fire({
                 icon: 'info',
                 title: 'Tambah profil radar',
@@ -1892,8 +2463,17 @@
                 GentaAlert.toast({ icon: 'success', title: 'Profil radar ditambahkan', text: 'Energi > ' + r.values.energy + ' • ' + r.values.label });
             });
         }
-        function toggleRadarExclude(idx, checked) { radarProfiles[idx].exclude = checked; saveProfiles(); }
-        function delRadarProfile(idx) { radarProfiles.splice(idx, 1); saveProfiles(); }
+        function toggleRadarExclude(idx, checked) {
+            if (!requireFullAccess('Mengubah profil radar')) {
+                renderRadarProfiles();
+                return;
+            }
+            radarProfiles[idx].exclude = checked; saveProfiles();
+        }
+        function delRadarProfile(idx) {
+            if (!requireFullAccess('Menghapus profil radar')) return;
+            radarProfiles.splice(idx, 1); saveProfiles();
+        }
 
         function saveProfiles() {
             lsSet('micProfiles', JSON.stringify(micProfiles));
@@ -2604,11 +3184,8 @@
             lastKnownConn = connStr;
             return gasRequest(params);
         }
-        window.calcHST = function () {
-            const dt = $('plantDate').value;
+        function renderHSTDisplay(dt) {
             if (!dt) return;
-            lsSet('plantDate', dt);
-
             const diff = Math.floor((new Date() - new Date(dt)) / (1000 * 60 * 60 * 24));
             const val = diff >= 0 ? diff : 0;
             const pct = Math.min((val / 120) * 100, 100);
@@ -2616,7 +3193,18 @@
 
             $('hstValue').innerText = hstText;
             $('farmProgressFill').style.width = pct + "%";
+        }
+        window.calcHST = function () {
+            if (!requireFullAccess('Mengubah tanggal tanam')) {
+                $('plantDate').value = lsGet('plantDate') || '';
+                return;
+            }
+            const dt = $('plantDate').value;
+            if (!dt) return;
+            lsSet('plantDate', dt);
+            renderHSTDisplay(dt);
 
+            const diff = Math.floor((new Date() - new Date(dt)) / (1000 * 60 * 60 * 24));
             gasRequest({
                 cmd: "save_config",
                 plantDate: dt,
@@ -2625,6 +3213,7 @@
             }).catch(() => {});
         };
         window.resetFaseTanam = function () {
+            if (!requireFullAccess('Mereset fase tanam')) return;
             confirmResetFase().then((ok) => {
                 if (!ok) return;
                 $('plantDate').value = '';
@@ -2642,6 +3231,7 @@
             });
         };
         window.forceSimpanManual = function () {
+            if (!requireFullAccess('Menyimpan log manual ke Google Sheets')) return;
             GentaAlert.loading('Menyimpan ke Google Sheets…', 'Mengirim data telemetri & status koneksi.');
             syncDatabaseAndStatus(true)
                 .then(() => GentaAlert.fire({ icon: 'success', title: 'Tersimpan di Google Sheets', text: 'Data telemetri & status koneksi berhasil diverifikasi tersimpan.', timer: 4500 }))
@@ -2653,10 +3243,11 @@
                     if (cfg && cfg.plantDate) {
                         if ($('plantDate').value !== cfg.plantDate) {
                             $('plantDate').value = cfg.plantDate;
-                            window.calcHST();
+                            lsSet('plantDate', cfg.plantDate);
                         }
+                        renderHSTDisplay(cfg.plantDate);
                     } else if ($('plantDate').value) {
-                        window.calcHST();
+                        renderHSTDisplay($('plantDate').value);
                     }
                     if (cfg && Array.isArray(cfg.speakerTracks)) {
                         applySyncedTracks(cfg.speakerTracks, cfg.speakerTracksUpdatedAt || 0);
@@ -2726,6 +3317,7 @@
                 .catch(() => {})
                 .finally(() => { isPollingWa = false; });
         }
+        initAuthSystem();
         loadConfigFromDatabase();
         setInterval(() => {
             const currentConn = isHardwareConnected() ? "CONNECTED" : "DISCONNECTED";

@@ -27,7 +27,7 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.2/mqttws31.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
 
-    <link rel="stylesheet" href="css/style.css">
+    <link rel="stylesheet" href="css/style.css?v=20261204">
 </head>
 <body>
 
@@ -111,9 +111,15 @@
                 <span id="cloudStatusText">Genta-IoT Disconnected • Menghubungkan...</span>
             </div>
             <div class="cloud-actions">
+                <button type="button" class="cloud-action-btn access-pill-btn readonly" id="btnAccessMode" onclick="openAuthModal()" title="Status akses perangkat">🔒 Hanya Lihat</button>
                 <button type="button" class="cloud-action-btn" id="btnThemeToggle" onclick="toggleTheme()" aria-label="Ganti ke mode cerah">☀️ Cerah</button>
                 <button type="button" class="cloud-action-btn" onclick="initMQTT()">Reconnect</button>
             </div>
+        </div>
+
+        <div id="readonlyBanner" class="readonly-banner" role="note">
+            <span>👁️ <b>Mode Hanya Lihat</b> — Pemantauan real-time aktif. Kontrol aktuator &amp; kalibrasi terkunci.</span>
+            <button type="button" class="readonly-unlock-btn" onclick="openAuthModal()">🔓 Buka Full Akses</button>
         </div>
 
         <!-- ========== TAB 1: FARM ========== -->
@@ -760,6 +766,104 @@
                 </div>
             </div>
 
+            <div class="glass-card" id="securitySettingsCard">
+                <div class="section-header">
+                    <div class="section-title" style="color: var(--lime-fg);">
+                        <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
+                        </svg>
+                        Keamanan &amp; Akses Developer
+                    </div>
+                    <span class="section-badge" id="settingAccessBadge">HANYA LIHAT</span>
+                </div>
+
+                <div class="sub-panel" style="margin-bottom: 12px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;">
+                        <div>
+                            <div style="font-size: 11.5px; font-weight: 700; color: var(--text-main);" id="settingDeviceStatusText">Mode Hanya Lihat (Read-Only)</div>
+                            <div style="font-size: 9.5px; color: var(--text-muted); font-family: var(--mono);" id="settingDeviceIdText">Device ID: --</div>
+                        </div>
+                        <div style="display: flex; gap: 6px;">
+                            <button type="button" class="btn-primary" id="btnSettingUnlock" onclick="openAuthModal()" style="width: auto; padding: 6px 12px; font-size: 11px;">🔓 Masuk Full Akses</button>
+                            <button type="button" class="btn-outline btn-danger" id="btnSettingLock" onclick="lockDeviceToReadOnly()" style="width: auto; padding: 6px 12px; font-size: 11px; display: none;">🔒 Kunci Perangkat</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="sub-panel">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                        <h4 style="font-size: 11.5px; color: var(--blue-soft);">🛡️ Panel Developer (Admin)</h4>
+                        <button type="button" class="btn-outline" id="btnDevLogout" onclick="logoutDeveloper()" style="padding: 3px 8px; font-size: 9.5px; display: none;">Logout Dev</button>
+                    </div>
+
+                    <div id="devLoginBox">
+                        <p style="font-size: 10px; color: var(--text-muted); margin-bottom: 10px;">
+                            Masuk dengan akun developer untuk mengubah Kode Auth pengguna serta username/password developer di Google Spreadsheet.
+                        </p>
+                        <div class="sec-form-grid">
+                            <input type="text" id="devLoginUser" placeholder="Username Developer" autocomplete="username">
+                            <div class="pw-input-wrap">
+                                <input type="password" id="devLoginPass" placeholder="Password Developer" autocomplete="current-password" onkeydown="if(event.key==='Enter'){event.preventDefault();loginDeveloper();}">
+                                <button type="button" class="pw-eye-btn" onclick="togglePwVis('devLoginPass', this)" aria-label="Tampilkan password">👁️</button>
+                            </div>
+                        </div>
+                        <div id="devLoginError" class="sec-inline-error" role="alert"></div>
+                        <button type="button" class="btn-primary" id="btnDevLogin" onclick="loginDeveloper()" style="margin-top: 8px;">🔐 Login Developer</button>
+                    </div>
+
+                    <div id="devControlPanel" style="display: none;">
+                        <div style="font-size: 10px; color: var(--lime-fg); margin-bottom: 10px; font-weight: 600;" id="devSessionInfo">
+                            ✅ Terautentikasi sebagai Developer • Device Aktif: 0
+                        </div>
+
+                        <div style="border-top: 1px solid var(--border-subtle); padding-top: 10px; margin-bottom: 12px;">
+                            <div style="font-size: 11px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">1. Ubah Kode Auth Pengguna</div>
+                            <div class="pw-input-wrap" style="margin-bottom: 6px;">
+                                <input type="password" id="newAuthCodeInput" placeholder="Kode Auth baru (min 4 karakter)" autocomplete="off">
+                                <button type="button" class="pw-eye-btn" onclick="togglePwVis('newAuthCodeInput', this)" aria-label="Tampilkan kode auth">👁️</button>
+                            </div>
+                            <label style="display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-muted); margin-bottom: 8px; cursor: pointer;">
+                                <input type="checkbox" id="chkRevokeOldDevices" checked style="width: auto;">
+                                <span>Cabut akses device lama (wajib masukkan kode baru)</span>
+                            </label>
+                            <button type="button" class="btn-primary" onclick="saveNewAuthCode()">💾 Simpan Kode Auth</button>
+                        </div>
+
+                        <div style="border-top: 1px solid var(--border-subtle); padding-top: 10px; margin-bottom: 12px;">
+                            <div style="font-size: 11px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">2. Ubah Username &amp; Password Developer</div>
+                            <div class="sec-form-grid" style="margin-bottom: 8px;">
+                                <input type="text" id="newDevUserInput" placeholder="Username Developer Baru" autocomplete="off">
+                                <div class="pw-input-wrap">
+                                    <input type="password" id="newDevPassInput" placeholder="Password Developer Baru" autocomplete="new-password">
+                                    <button type="button" class="pw-eye-btn" onclick="togglePwVis('newDevPassInput', this)" aria-label="Tampilkan password baru">👁️</button>
+                                </div>
+                                <div class="pw-input-wrap">
+                                    <input type="password" id="confirmDevPassInput" placeholder="Konfirmasi Password Baru" autocomplete="new-password">
+                                    <button type="button" class="pw-eye-btn" onclick="togglePwVis('confirmDevPassInput', this)" aria-label="Tampilkan konfirmasi password">👁️</button>
+                                </div>
+                            </div>
+                            <button type="button" class="btn-outline" onclick="saveNewDevCreds()" style="width: 100%;">🔄 Simpan Kredensial Developer</button>
+                        </div>
+
+                        <div style="border-top: 1px solid var(--border-subtle); padding-top: 10px; margin-bottom: 12px;">
+                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+                                <div style="font-size: 11px; font-weight: 700; color: var(--text-main);">3. Daftar User &amp; Perangkat Login</div>
+                                <button type="button" class="btn-outline" onclick="refreshDevDevicesList()" style="padding: 3px 8px; font-size: 9.5px;">🔄 Refresh</button>
+                            </div>
+                            <div id="devDevicesList" class="dev-devices-list">
+                                <div style="font-size: 10px; color: var(--text-muted); text-align: center; padding: 8px;">Memuat daftar perangkat...</div>
+                            </div>
+                        </div>
+
+                        <div style="border-top: 1px solid var(--border-subtle); padding-top: 10px;">
+                            <button type="button" class="btn-outline btn-danger" onclick="revokeAllDevices()" style="width: 100%; font-size: 10.5px;">
+                                🚫 Cabut Semua Akses Device Terdaftar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
             <div class="glass-card">
                 <div class="section-header">
                     <div class="section-title">
@@ -878,6 +982,41 @@
             </div>
         </div>
 
+        <!-- MODAL VERIFIKASI AUTH -->
+        <div class="modal-overlay" id="authModal" onclick="if(event.target===this && authState.decided) closeAuthModal();">
+            <div class="modal-card auth-modal-card" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+                <button type="button" class="modal-close-btn" id="btnCloseAuthModal" onclick="closeAuthModal()" aria-label="Tutup modal auth" style="display: none;">✕</button>
+                <div class="auth-modal-head">
+                    <img src="NewLogo.png" alt="Logo Genta" class="auth-modal-logo">
+                    <h3 id="authModalTitle" style="font-size: 15px; font-weight: 800; color: var(--lime-fg); margin-bottom: 4px;">🔐 Verifikasi Akses GentaDash</h3>
+                    <p style="font-size: 10.5px; color: var(--text-muted); line-height: 1.5;">
+                        Masukkan <b>Kode Auth</b> untuk membuka <b>Full Akses</b> (override, kalibrasi, suara &amp; lampu), atau pilih <b>Hanya Lihat</b> untuk pemantauan real-time.
+                    </p>
+                </div>
+
+                <div style="margin-top: 12px;">
+                    <label for="authUserNameInput" class="acoustic-field-label">Nama / User</label>
+                    <input type="text" id="authUserNameInput" placeholder="Masukkan nama Anda (mis. Budi)" maxlength="60" autocomplete="name" style="margin-bottom: 10px;" onkeydown="if(event.key==='Enter'){event.preventDefault();document.getElementById('authCodeInput').focus();}">
+
+                    <label for="authCodeInput" class="acoustic-field-label">Kode Auth / Password Akses</label>
+                    <div class="pw-input-wrap">
+                        <input type="password" id="authCodeInput" placeholder="Masukkan kode auth..." autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();submitAuthCode();}">
+                        <button type="button" class="pw-eye-btn" onclick="togglePwVis('authCodeInput', this)" aria-label="Tampilkan kode auth">👁️</button>
+                    </div>
+                    <div id="authErrorMsg" class="sec-inline-error" role="alert"></div>
+                </div>
+
+                <div class="auth-modal-actions">
+                    <button type="button" class="btn-primary" id="btnSubmitAuth" onclick="submitAuthCode()">🔓 Masuk Full Akses</button>
+                    <button type="button" class="btn-outline" id="btnReadOnlyAuth" onclick="enterReadOnlyMode()">👁️ Hanya Lihat (Read-Only)</button>
+                </div>
+
+                <p style="font-size: 9.5px; color: var(--text-muted); text-align: center; margin-top: 10px;">
+                    Perangkat yang sudah terverifikasi akan diingat otomatis pada kunjungan berikutnya.
+                </p>
+            </div>
+        </div>
+
         <!-- BOTTOM NAV -->
         <nav class="bottom-nav" aria-label="Navigasi utama">
             <span class="nav-pill" aria-hidden="true"></span>
@@ -926,7 +1065,7 @@
         </nav>
     </div>
 
-    <script src="js/app.js?v=20261202"></script>
+    <script src="js/app.js?v=20261204"></script>
 
 
 </body>

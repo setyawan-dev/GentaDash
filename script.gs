@@ -1,10 +1,6 @@
 var FONNTE_TOKEN = "nsWgt78eeg71MhdAPkkT";
 var SPREADSHEET_ID = "14G5xLi7_v-DZzk6yyPEZGZJZFne_Lw68CbS-9MU8LME";
-var DEFAULT_BOT_NUMBER = ""; // Opsional: isi 628xxx jika ingin mengunci nomor bot
-
-// =======================================================================
-// JALANKAN FUNGSI INI 1X DI EDITOR GAS (KLIK RUN) UNTUK OTORISASI IZIN
-// =======================================================================
+var DEFAULT_BOT_NUMBER = ""; 
 function authorizeAndInit() {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   ensureSystemSetup(ss);
@@ -40,6 +36,162 @@ function ensureSystemSetup(ss) {
       "-", "DISCONNECTED", "-", "-", "-", "-", "-", "-", "-", "Aman", "AMAN", "OFF", "OFF", "AUTO", "-", "0"
     ]);
   }
+
+  var secSheet = ss.getSheetByName("Security_Config");
+  if (!secSheet) {
+    secSheet = ss.insertSheet("Security_Config");
+    secSheet.appendRow(["Key", "Value", "Updated At"]);
+    secSheet.getRange("A1:C1").setFontWeight("bold").setBackground("#1f2937").setFontColor("white");
+    var initTs = Utilities.formatDate(new Date(), "GMT+7", "dd/MM/yyyy HH:mm:ss");
+    secSheet.appendRow(["AUTH_CODE", "GENTA2026", initTs]);
+    secSheet.appendRow(["AUTH_VERSION", "1", initTs]);
+    secSheet.appendRow(["DEV_USER", "developer", initTs]);
+    secSheet.appendRow(["DEV_PASS", "gentadev2026", initTs]);
+  }
+
+  var devSheet = ss.getSheetByName("Authorized_Devices");
+  if (!devSheet) {
+    devSheet = ss.insertSheet("Authorized_Devices");
+    devSheet.appendRow(["Device ID", "User / Nama", "Device Info", "Auth Version", "First Verified", "Last Seen", "Status"]);
+    devSheet.getRange("A1:G1").setFontWeight("bold").setBackground("#1f2937").setFontColor("white");
+  } else {
+    var col2Header = String(devSheet.getRange(1, 2).getDisplayValue() || "").trim();
+    if (col2Header === "Device Info") {
+      devSheet.insertColumnAfter(1);
+      devSheet.getRange(1, 2).setValue("User / Nama").setFontWeight("bold").setBackground("#1f2937").setFontColor("white");
+    }
+  }
+}
+
+function getSecurityConfig(ss) {
+  ensureSystemSetup(ss);
+  var secSheet = ss.getSheetByName("Security_Config");
+  var lastRow = secSheet.getLastRow();
+  var map = {};
+  if (lastRow >= 2) {
+    var rows = secSheet.getRange(2, 1, lastRow - 1, 2).getDisplayValues();
+    for (var i = 0; i < rows.length; i++) {
+      var k = String(rows[i][0] || "").trim();
+      if (k) map[k] = String(rows[i][1] || "");
+    }
+  }
+  return {
+    authCode: map.AUTH_CODE || "GENTA2026",
+    authVersion: map.AUTH_VERSION || "1",
+    devUser: map.DEV_USER || "developer",
+    devPass: map.DEV_PASS || "gentadev2026"
+  };
+}
+
+function setSecurityConfigValue(ss, key, val) {
+  ensureSystemSetup(ss);
+  var secSheet = ss.getSheetByName("Security_Config");
+  var lastRow = secSheet.getLastRow();
+  var ts = Utilities.formatDate(new Date(), "GMT+7", "dd/MM/yyyy HH:mm:ss");
+  if (lastRow >= 2) {
+    var keys = secSheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
+    for (var i = 0; i < keys.length; i++) {
+      if (String(keys[i][0] || "").trim() === key) {
+        secSheet.getRange(i + 2, 2, 1, 2).setValues([[String(val), ts]]);
+        return;
+      }
+    }
+  }
+  secSheet.appendRow([key, String(val), ts]);
+}
+
+function findAuthorizedDeviceRow(devSheet, deviceId) {
+  var lastRow = devSheet.getLastRow();
+  if (lastRow < 2 || !deviceId) return -1;
+  var ids = devSheet.getRange(2, 1, lastRow - 1, 1).getDisplayValues();
+  for (var i = 0; i < ids.length; i++) {
+    if (String(ids[i][0] || "").trim() === deviceId) {
+      return i + 2;
+    }
+  }
+  return -1;
+}
+
+function upsertAuthorizedDevice(ss, deviceId, userName, deviceInfo, authVersion) {
+  ensureSystemSetup(ss);
+  var devSheet = ss.getSheetByName("Authorized_Devices");
+  var ts = Utilities.formatDate(new Date(), "GMT+7", "dd/MM/yyyy HH:mm:ss");
+  var rowIdx = findAuthorizedDeviceRow(devSheet, deviceId);
+  var safeUser = String(userName || "Pengguna").trim().slice(0, 60) || "Pengguna";
+  var safeInfo = String(deviceInfo || "Unknown Device").slice(0, 120);
+  if (rowIdx !== -1) {
+    var firstTs = devSheet.getRange(rowIdx, 5).getDisplayValue() || ts;
+    devSheet.getRange(rowIdx, 2, 1, 6).setValues([[safeUser, safeInfo, String(authVersion), firstTs, ts, "ACTIVE"]]);
+  } else {
+    devSheet.appendRow([deviceId, safeUser, safeInfo, String(authVersion), ts, ts, "ACTIVE"]);
+  }
+}
+
+function isDeviceAuthorizedServer(ss, deviceId, clientAuthVersion) {
+  if (!deviceId) return { authorized: false, userName: "" };
+  var cfg = getSecurityConfig(ss);
+  var devSheet = ss.getSheetByName("Authorized_Devices");
+  var rowIdx = findAuthorizedDeviceRow(devSheet, deviceId);
+  if (rowIdx === -1) return { authorized: false, userName: "" };
+  var row = devSheet.getRange(rowIdx, 1, 1, 7).getDisplayValues()[0];
+  var rowUser = String(row[1] || "").trim();
+  var rowVersion = String(row[3] || "").trim();
+  var rowStatus = String(row[6] || "").trim().toUpperCase();
+  if (rowStatus === "ACTIVE" && rowVersion === String(cfg.authVersion)) {
+    var ts = Utilities.formatDate(new Date(), "GMT+7", "dd/MM/yyyy HH:mm:ss");
+    devSheet.getRange(rowIdx, 6).setValue(ts);
+    return { authorized: true, userName: rowUser };
+  }
+  return { authorized: false, userName: "" };
+}
+
+function countActiveAuthorizedDevices(ss, authVersion) {
+  var devSheet = ss.getSheetByName("Authorized_Devices");
+  var lastRow = devSheet.getLastRow();
+  if (lastRow < 2) return 0;
+  var rows = devSheet.getRange(2, 4, lastRow - 1, 4).getDisplayValues();
+  var count = 0;
+  for (var i = 0; i < rows.length; i++) {
+    if (String(rows[i][0] || "").trim() === String(authVersion) &&
+        String(rows[i][3] || "").trim().toUpperCase() === "ACTIVE") {
+      count++;
+    }
+  }
+  return count;
+}
+
+function getAuthorizedDevicesList(ss, currentAuthVersion) {
+  ensureSystemSetup(ss);
+  var devSheet = ss.getSheetByName("Authorized_Devices");
+  var lastRow = devSheet.getLastRow();
+  if (lastRow < 2) return [];
+  var rows = devSheet.getRange(2, 1, lastRow - 1, 7).getDisplayValues();
+  var list = [];
+  for (var i = rows.length - 1; i >= 0; i--) {
+    var r = rows[i];
+    if (!r[0]) continue;
+    list.push({
+      deviceId: String(r[0] || ""),
+      userName: String(r[1] || "Pengguna") || "Pengguna",
+      deviceInfo: String(r[2] || "-"),
+      authVersion: String(r[3] || ""),
+      firstVerified: String(r[4] || "-"),
+      lastSeen: String(r[5] || "-"),
+      status: String(r[6] || "ACTIVE").toUpperCase(),
+      isCurrentVersion: String(r[3] || "") === String(currentAuthVersion)
+    });
+  }
+  return list;
+}
+
+function revokeAllAuthorizedDevices(ss) {
+  var devSheet = ss.getSheetByName("Authorized_Devices");
+  var lastRow = devSheet.getLastRow();
+  if (lastRow >= 2) {
+    var statuses = [];
+    for (var i = 2; i <= lastRow; i++) statuses.push(["REVOKED"]);
+    devSheet.getRange(2, 7, lastRow - 1, 1).setValues(statuses);
+  }
 }
 
 function setupJadwalLaporanOtomatis() {
@@ -68,9 +220,6 @@ function setupJadwalLaporanOtomatis() {
     .create();
 }
 
-// =======================================================================
-// DETEKSI OTOMATIS NOMOR BOT WHATSAPP DARI FONNTE
-// =======================================================================
 function getBotWhatsAppNumber(props) {
   var botNo = props.getProperty("BOT_WA_NUMBER") || DEFAULT_BOT_NUMBER;
   if (botNo) return String(botNo).replace(/[^0-9]/g, '');
@@ -93,9 +242,6 @@ function getBotWhatsAppNumber(props) {
   return "";
 }
 
-// =======================================================================
-// FORMATTER STATUS TERKINI & MENU SHORTCUT 1-KLIK
-// =======================================================================
 function buildCurrentStatusReport(ss) {
   var st = getLiveSystemState(ss);
   var teks = "📊 *STATUS & KONDISI LAHAN TERKINI*\n\n";
@@ -104,26 +250,30 @@ function buildCurrentStatusReport(ss) {
   if (st.hst && st.hst !== "-") teks += "🌱 *Fase Tanam:* " + st.hst + " HST\n";
   teks += "\n";
 
-  if (st.temp !== "-" && st.temp !== "--") {
-    var vpdVal = parseFloat(st.vpd);
+  var vpdVal = parseFloat(st.vpd);
+  var vpdInfo = st.vpd + " kPa";
+  if (!isNaN(vpdVal)) {
     var kondisiLingkungan = "Optimal";
-    if (!isNaN(vpdVal)) {
-      if (vpdVal < 0.4) kondisiLingkungan = "Terlalu Lembap (Risiko Jamur)";
-      else if (vpdVal > 1.6) kondisiLingkungan = "Kering / Stres Panas";
-    }
-
-    teks += "🌡️ *Suhu Udara:* " + st.temp + " °C\n";
-    teks += "💧 *Kelembapan:* " + st.hum + " %\n";
-    teks += "🌿 *VPD & Lingkungan:* " + st.vpd + " kPa (" + kondisiLingkungan + ")\n";
-    teks += "🌬️ *Tekanan Udara:* " + st.press + " hPa\n";
-    teks += "🔋 *Tegangan Baterai:* " + st.batt + " V (" + st.current + " mA)\n";
-    teks += "🔊 *Kebisingan Lahan:* " + st.sound + " dB\n";
-    teks += "🦅 *Deteksi Hama (AI):* " + st.ai + "\n";
-    teks += "📡 *Status Radar 360°:* " + st.radar + "\n\n";
-  } else {
-    teks += "⚠️ *Data Sensor:* Belum ada pembacaan masuk ke database.\n";
-    teks += "_Pastikan perangkat ESP32-S3 menyala dan terhubung ke jaringan._\n\n";
+    if (vpdVal < 0.4) kondisiLingkungan = "Terlalu Lembap (Risiko Jamur)";
+    else if (vpdVal > 1.6) kondisiLingkungan = "Kering / Stres Panas";
+    vpdInfo = st.vpd + " kPa (" + kondisiLingkungan + ")";
   }
+
+  // Selalu tampilkan data semua sensor walaupun perangkat sedang DISCONNECTED
+  teks += "📡 *Data Seluruh Sensor:*\n";
+  teks += "🌡️ *Suhu Udara:* " + st.temp + " °C\n";
+  teks += "💧 *Kelembapan:* " + st.hum + " %\n";
+  teks += "🌿 *VPD & Lingkungan:* " + vpdInfo + "\n";
+  teks += "🌬️ *Tekanan Udara:* " + st.press + " hPa\n";
+  teks += "🔋 *Tegangan Baterai:* " + st.batt + " V (" + st.current + " mA)\n";
+  teks += "🔊 *Kebisingan Lahan:* " + st.sound + " dB\n";
+  teks += "🦅 *Deteksi Hama (AI):* " + st.ai + "\n";
+  teks += "📡 *Status Radar 360°:* " + st.radar + "\n";
+
+  if (!st.connected) {
+    teks += "_⚠️ Perangkat sedang offline (menampilkan data terakhir di database)._\n";
+  }
+  teks += "\n";
 
   teks += "⚙️ *Status Aktuator & Mode:*\n";
   teks += "• Mode Kontrol: *" + st.mode + "*\n";
@@ -135,34 +285,26 @@ function buildCurrentStatusReport(ss) {
 
 function buildCommandMenuText(ss) {
   var st = getLiveSystemState(ss);
-  var props = PropertiesService.getScriptProperties();
-  var botNo = getBotWhatsAppNumber(props);
 
-  var menu = "\n\n⚡ *MENU SHORTCUT KONTROL (TINGGAL KLIK)*\n";
+  var menu = "\n\n⚡ *MENU KONTROL CEPAT (BALAS ANGKA)*\n";
   menu += "Mode Aktif: *" + st.mode + "* | Laporan Auto: *06:00 & 18:00 WIB*\n";
 
-  if (botNo) {
-    var base = "https://wa.me/" + botNo + "?text=";
-    menu += "\n📊 *Minta Informasi Sewaktu-waktu:*\n";
-    menu += "• Cek Status & Sensor Live:\n  " + base + "STATUS\n";
-    menu += "• Minta Laporan Rangkuman Sekarang:\n  " + base + "LAPORAN\n";
+  menu += "\n📊 *Minta Informasi Sewaktu-waktu:*\n";
+  menu += "*1* — Cek Status & Semua Sensor\n";
+  menu += "*2* — Minta Laporan Rangkuman Sekarang\n";
 
-    menu += "\n🎛️ *Kontrol Aktuator & Mode:*\n";
-    menu += "• 💡 Lampu UV ON: " + base + "LAMPU%20ON\n";
-    menu += "• 🌑 Lampu UV OFF: " + base + "LAMPU%20OFF\n";
-    menu += "• 🔊 Speaker ON: " + base + "SPEAKER%20ON\n";
-    menu += "• 🔇 Speaker OFF: " + base + "SPEAKER%20OFF\n";
-    menu += "• 🛠️ Mode Manual: " + base + "MODE%20MANUAL\n";
-    menu += "• 🤖 Mode Otomatis: " + base + "MODE%20AUTO";
-  } else {
-    menu += "\nBalas kata kunci: *STATUS* | *LAPORAN* | *LAMPU ON* | *LAMPU OFF* | *SPEAKER ON* | *SPEAKER OFF* | *MODE MANUAL* | *MODE AUTO*";
-  }
+  menu += "\n🎛️ *Kontrol Aktuator & Mode:*\n";
+  menu += "*3* — 💡 Lampu UV ON\n";
+  menu += "*4* — 🌑 Lampu UV OFF\n";
+  menu += "*5* — 🔊 Speaker ON\n";
+  menu += "*6* — 🔇 Speaker OFF\n";
+  menu += "*7* — 🛠️ Mode Manual\n";
+  menu += "*8* — 🤖 Mode Otomatis\n\n";
+
+  menu += "_Ketik angka *1 - 8* lalu kirim._";
   return menu;
 }
 
-// =======================================================================
-// HELPER STATUS KONEKSI & DATABASE REAL-TIME
-// =======================================================================
 function getLiveSystemState(ss) {
   ensureSystemSetup(ss);
   var statusSheet = ss.getSheetByName("Status_Alat");
@@ -180,7 +322,7 @@ function getLiveSystemState(ss) {
   return {
     updatedAt: row[0],
     connected: isConnected,
-    connLabel: isConnected ? "🟢 CONNECTED (Online)" : "🔴 DISCONNECTED (Offline)",
+    connLabel: isConnected ? "CONNECTED" : "DISCONNECTED",
     temp: row[2],
     hum: row[3],
     vpd: row[4],
@@ -251,9 +393,6 @@ function updateLiveSystemState(ss, p, saveToHistory) {
   }
 }
 
-// =======================================================================
-// HTTP GET: MENDUKUNG JSON & JSONP (ANTI-CORS FAILED TO FETCH)
-// =======================================================================
 function doGet(e) {
   var p = (e && e.parameter) ? e.parameter : {};
   try {
@@ -273,38 +412,13 @@ function doGet(e) {
     else if (cmd == "save_config") {
       if (p.plantDate !== undefined) props.setProperty("PLANT_DATE", String(p.plantDate));
       if (p.hst !== undefined) updateLiveSystemState(ss, { hst: p.hst, conn: p.conn || "CONNECTED" }, false);
-      if (p.fixedVol !== undefined) {
-        var fv = parseInt(p.fixedVol, 10);
-        if (!isNaN(fv)) {
-          fv = Math.max(0, Math.min(30, fv));
-          props.setProperty("FIXED_VOLUME", String(fv));
-        }
-      }
-      if (p.tracks !== undefined) {
-        try {
-          var parsedTracks = JSON.parse(String(p.tracks));
-          if (Array.isArray(parsedTracks)) {
-            props.setProperty("SPEAKER_TRACKS", JSON.stringify(parsedTracks));
-            props.setProperty("SPEAKER_TRACKS_UPDATED_AT", String(Date.now()));
-          }
-        } catch (eTracks) {}
-      }
       return jsonResponse({ status: "ok", plantDate: props.getProperty("PLANT_DATE") || "" }, p);
     }
     else if (cmd == "get_config") {
       var st = getLiveSystemState(ss);
-      var rawTracks = props.getProperty("SPEAKER_TRACKS");
-      var tracksArr = null;
-      if (rawTracks) {
-        try { tracksArr = JSON.parse(rawTracks); } catch (eT) { tracksArr = null; }
-      }
-      var rawVol = props.getProperty("FIXED_VOLUME");
       return jsonResponse({
         status: "ok",
         plantDate: props.getProperty("PLANT_DATE") || "",
-        speakerTracks: tracksArr,
-        speakerTracksUpdatedAt: Number(props.getProperty("SPEAKER_TRACKS_UPDATED_AT")) || 0,
-        fixedVol: rawVol !== null ? Number(rawVol) : null,
         uv: st.uv,
         spk: st.spk,
         mode: st.mode,
@@ -347,12 +461,12 @@ function doGet(e) {
         "• 🚨 Peringatan dini otomatis saat hama terdeteksi Radar 360° / AI\n" +
         "• 🕕 Laporan rangkuman lahan otomatis setiap pukul *06:00 & 18:00 WIB*\n" +
         "• ⚡ Permintaan status *real-time* & kontrol aktuator jarak jauh\n\n" +
-        "_Berikut kami kirimkan kondisi lahan terkini beserta menu shortcut kontrol Anda:_";
+        "_Berikut kami kirimkan kondisi lahan terkini beserta menu kontrol Anda:_";
 
       var resWelcome = kirimWhatsAppFonnteRaw(ss, newNo, pesanSambutan);
       Utilities.sleep(1000);
 
-      // Pesan 2: Laporan Status Terkini + Shortcut Menu 1-Klik
+      // Pesan 2: Laporan Status Terkini + Menu Kontrol Angka (1 - 8)
       var pesanStatusTerkini = buildCurrentStatusReport(ss);
       var resStatus = kirimWhatsAppFonnteSingle(ss, newNo, pesanStatusTerkini);
 
@@ -396,6 +510,142 @@ function doGet(e) {
       setupJadwalLaporanOtomatis();
       return jsonResponse({ status: "ok", schedule: "06:00 & 18:00 WIB" }, p);
     }
+    else if (cmd == "verify_auth") {
+      var cfgAuth = getSecurityConfig(ss);
+      var inputCode = String(p.code || "").trim();
+      var devId = String(p.deviceId || "").trim();
+      var userName = String(p.userName || "Pengguna").trim();
+      var devInfo = String(p.deviceInfo || "Browser").trim();
+      if (!inputCode || inputCode !== cfgAuth.authCode) {
+        return jsonResponse({ status: "ok", authorized: false, message: "Kode auth salah!" }, p);
+      }
+      if (devId) {
+        upsertAuthorizedDevice(ss, devId, userName, devInfo, cfgAuth.authVersion);
+      }
+      return jsonResponse({
+        status: "ok",
+        authorized: true,
+        userName: userName,
+        authVersion: cfgAuth.authVersion
+      }, p);
+    }
+    else if (cmd == "check_auth") {
+      var cfgCheck = getSecurityConfig(ss);
+      var chkDevId = String(p.deviceId || "").trim();
+      var chkRes = isDeviceAuthorizedServer(ss, chkDevId, p.authVersion);
+      return jsonResponse({
+        status: "ok",
+        authorized: chkRes.authorized,
+        userName: chkRes.userName || "",
+        authVersion: chkRes.authorized ? cfgCheck.authVersion : ""
+      }, p);
+    }
+    else if (cmd == "revoke_device") {
+      var revId = String(p.deviceId || "").trim();
+      if (revId) {
+        var devSheetRev = ss.getSheetByName("Authorized_Devices");
+        var rIdx = findAuthorizedDeviceRow(devSheetRev, revId);
+        if (rIdx !== -1) devSheetRev.getRange(rIdx, 7).setValue("REVOKED");
+      }
+      return jsonResponse({ status: "ok", revoked: true }, p);
+    }
+    else if (cmd == "dev_login") {
+      var cfgDev = getSecurityConfig(ss);
+      var u = String(p.user || "").trim();
+      var pw = String(p.pass || "");
+      if (u !== cfgDev.devUser || pw !== cfgDev.devPass) {
+        return jsonResponse({ status: "ok", devAuthenticated: false, message: "Username atau password developer salah!" }, p);
+      }
+      return jsonResponse({
+        status: "ok",
+        devAuthenticated: true,
+        authCode: cfgDev.authCode,
+        authVersion: cfgDev.authVersion,
+        devUser: cfgDev.devUser,
+        activeDevices: countActiveAuthorizedDevices(ss, cfgDev.authVersion),
+        devices: getAuthorizedDevicesList(ss, cfgDev.authVersion)
+      }, p);
+    }
+    else if (cmd == "get_devices") {
+      var cfgList = getSecurityConfig(ss);
+      if (String(p.devUser || "").trim() !== cfgList.devUser || String(p.devPass || "") !== cfgList.devPass) {
+        return jsonResponse({ status: "ok", authorized: false, message: "Otorisasi developer gagal." }, p);
+      }
+      return jsonResponse({
+        status: "ok",
+        authorized: true,
+        activeDevices: countActiveAuthorizedDevices(ss, cfgList.authVersion),
+        devices: getAuthorizedDevicesList(ss, cfgList.authVersion)
+      }, p);
+    }
+    else if (cmd == "revoke_device_admin") {
+      var cfgRevAdm = getSecurityConfig(ss);
+      if (String(p.devUser || "").trim() !== cfgRevAdm.devUser || String(p.devPass || "") !== cfgRevAdm.devPass) {
+        return jsonResponse({ status: "ok", updated: false, message: "Otorisasi developer gagal." }, p);
+      }
+      var targetId = String(p.targetDeviceId || "").trim();
+      if (targetId) {
+        var devSheetAdm = ss.getSheetByName("Authorized_Devices");
+        var admIdx = findAuthorizedDeviceRow(devSheetAdm, targetId);
+        if (admIdx !== -1) devSheetAdm.getRange(admIdx, 7).setValue("REVOKED");
+      }
+      return jsonResponse({
+        status: "ok",
+        updated: true,
+        activeDevices: countActiveAuthorizedDevices(ss, cfgRevAdm.authVersion),
+        devices: getAuthorizedDevicesList(ss, cfgRevAdm.authVersion)
+      }, p);
+    }
+    else if (cmd == "update_auth_code") {
+      var cfgUpd = getSecurityConfig(ss);
+      var dUser = String(p.devUser || "").trim();
+      var dPass = String(p.devPass || "");
+      if (dUser !== cfgUpd.devUser || dPass !== cfgUpd.devPass) {
+        return jsonResponse({ status: "ok", updated: false, message: "Otorisasi developer gagal." }, p);
+      }
+      var newCode = String(p.newAuthCode || "").trim();
+      if (newCode.length < 4) {
+        return jsonResponse({ status: "ok", updated: false, message: "Kode auth minimal 4 karakter." }, p);
+      }
+      var nextVer = String((parseInt(cfgUpd.authVersion, 10) || 1) + 1);
+      setSecurityConfigValue(ss, "AUTH_CODE", newCode);
+      setSecurityConfigValue(ss, "AUTH_VERSION", nextVer);
+      if (p.keepDevices !== "1") {
+        revokeAllAuthorizedDevices(ss);
+      }
+      return jsonResponse({
+        status: "ok",
+        updated: true,
+        authVersion: nextVer,
+        activeDevices: countActiveAuthorizedDevices(ss, nextVer)
+      }, p);
+    }
+    else if (cmd == "update_dev_creds") {
+      var cfgCred = getSecurityConfig(ss);
+      var curU = String(p.devUser || "").trim();
+      var curP = String(p.devPass || "");
+      if (curU !== cfgCred.devUser || curP !== cfgCred.devPass) {
+        return jsonResponse({ status: "ok", updated: false, message: "Password developer saat ini salah." }, p);
+      }
+      var newU = String(p.newDevUser || "").trim();
+      var newP = String(p.newDevPass || "");
+      if (newU.length < 3 || newP.length < 4) {
+        return jsonResponse({ status: "ok", updated: false, message: "Username min 3 karakter & password min 4 karakter." }, p);
+      }
+      setSecurityConfigValue(ss, "DEV_USER", newU);
+      setSecurityConfigValue(ss, "DEV_PASS", newP);
+      return jsonResponse({ status: "ok", updated: true, devUser: newU }, p);
+    }
+    else if (cmd == "revoke_all_devices") {
+      var cfgRevAll = getSecurityConfig(ss);
+      if (String(p.devUser || "").trim() !== cfgRevAll.devUser || String(p.devPass || "") !== cfgRevAll.devPass) {
+        return jsonResponse({ status: "ok", updated: false, message: "Otorisasi developer gagal." }, p);
+      }
+      var nextVerAll = String((parseInt(cfgRevAll.authVersion, 10) || 1) + 1);
+      setSecurityConfigValue(ss, "AUTH_VERSION", nextVerAll);
+      revokeAllAuthorizedDevices(ss);
+      return jsonResponse({ status: "ok", updated: true, authVersion: nextVerAll, activeDevices: 0 }, p);
+    }
 
     return jsonResponse({ status: "ok", message: "Genta-IoT Webhook Active" }, p);
   } catch (err) {
@@ -403,9 +653,6 @@ function doGet(e) {
   }
 }
 
-// =======================================================================
-// WEBHOOK POST: MENERIMA KLIK SHORTCUT / PERINTAH DARI WHATSAPP
-// =======================================================================
 function doPost(e) {
   var ss = SpreadsheetApp.openById(SPREADSHEET_ID);
   ensureSystemSetup(ss);
@@ -453,7 +700,11 @@ function doPost(e) {
     if (cmdText == "1" || cmdText == "STATUS" || cmdText.indexOf("CEK STATUS") !== -1) {
       kirimWhatsAppFonnteSingle(ss, sender, buildCurrentStatusReport(ss));
     } 
-    else if (cmdText == "2" || cmdText == "LAMPU ON" || cmdText == "UV ON") {
+    else if (cmdText == "2" || cmdText == "LAPORAN" || cmdText.indexOf("LAPORAN") !== -1) {
+      var laporanText = generateLaporan12JamText(ss, "Permintaan Manual via WhatsApp");
+      kirimWhatsAppFonnteSingle(ss, sender, laporanText);
+    }
+    else if (cmdText == "3" || cmdText == "LAMPU ON" || cmdText == "UV ON") {
       props.setProperty("PENDING_CMD_ESP", "UV_ON");
       props.setProperty("PENDING_CMD_WEB", "UV_ON");
       updateLiveSystemState(ss, { uv: "ON", manual: "MANUAL", conn: st.connected ? "CONNECTED" : "DISCONNECTED" }, false);
@@ -462,7 +713,7 @@ function doPost(e) {
       if (!st.connected) msgUvOn += "\n⚠️ _Alat sedang DISCONNECTED, perintah masuk antrean._";
       kirimWhatsAppFonnteSingle(ss, sender, msgUvOn);
     } 
-    else if (cmdText == "3" || cmdText == "LAMPU OFF" || cmdText == "UV OFF") {
+    else if (cmdText == "4" || cmdText == "LAMPU OFF" || cmdText == "UV OFF") {
       props.setProperty("PENDING_CMD_ESP", "UV_OFF");
       props.setProperty("PENDING_CMD_WEB", "UV_OFF");
       updateLiveSystemState(ss, { uv: "OFF", manual: "MANUAL", conn: st.connected ? "CONNECTED" : "DISCONNECTED" }, false);
@@ -471,7 +722,7 @@ function doPost(e) {
       if (!st.connected) msgUvOff += "\n⚠️ _Alat sedang DISCONNECTED, perintah masuk antrean._";
       kirimWhatsAppFonnteSingle(ss, sender, msgUvOff);
     } 
-    else if (cmdText == "4" || cmdText == "SPEAKER ON" || cmdText == "SUARA ON") {
+    else if (cmdText == "5" || cmdText == "SPEAKER ON" || cmdText == "SUARA ON") {
       props.setProperty("PENDING_CMD_ESP", "SPK_ON");
       props.setProperty("PENDING_CMD_WEB", "SPK_ON");
       updateLiveSystemState(ss, { spk: "ON", manual: "MANUAL", conn: st.connected ? "CONNECTED" : "DISCONNECTED" }, false);
@@ -480,7 +731,7 @@ function doPost(e) {
       if (!st.connected) msgSpkOn += "\n⚠️ _Alat sedang DISCONNECTED, perintah masuk antrean._";
       kirimWhatsAppFonnteSingle(ss, sender, msgSpkOn);
     } 
-    else if (cmdText == "5" || cmdText == "SPEAKER OFF" || cmdText == "SUARA OFF") {
+    else if (cmdText == "6" || cmdText == "SPEAKER OFF" || cmdText == "SUARA OFF") {
       props.setProperty("PENDING_CMD_ESP", "SPK_OFF");
       props.setProperty("PENDING_CMD_WEB", "SPK_OFF");
       updateLiveSystemState(ss, { spk: "OFF", conn: st.connected ? "CONNECTED" : "DISCONNECTED" }, false);
@@ -489,23 +740,19 @@ function doPost(e) {
       if (!st.connected) msgSpkOff += "\n⚠️ _Alat sedang DISCONNECTED, perintah masuk antrean._";
       kirimWhatsAppFonnteSingle(ss, sender, msgSpkOff);
     }
-    else if (cmdText == "MANUAL" || cmdText == "MODE MANUAL") {
+    else if (cmdText == "7" || cmdText == "MANUAL" || cmdText == "MODE MANUAL") {
       props.setProperty("PENDING_CMD_ESP", "MODE_MANUAL");
       props.setProperty("PENDING_CMD_WEB", "MODE_MANUAL");
       updateLiveSystemState(ss, { manual: "MANUAL", conn: st.connected ? "CONNECTED" : "DISCONNECTED" }, false);
       kirimWhatsAppFonnteSingle(ss, sender, "🛠️ *MODE MANUAL AKTIF*\nKendali aktuator diambil alih oleh pengguna.");
     }
-    else if (cmdText == "AUTO" || cmdText == "MODE AUTO" || cmdText == "OTOMATIS") {
+    else if (cmdText == "8" || cmdText == "AUTO" || cmdText == "MODE AUTO" || cmdText == "OTOMATIS") {
       props.setProperty("PENDING_CMD_ESP", "MODE_AUTO");
       props.setProperty("PENDING_CMD_WEB", "MODE_AUTO");
       updateLiveSystemState(ss, { manual: "AUTO", conn: st.connected ? "CONNECTED" : "DISCONNECTED" }, false);
       kirimWhatsAppFonnteSingle(ss, sender, "🤖 *MODE OTOMATIS AKTIF*\nSistem kembali ke kendali otonom Sensor Fusion AI & jadwal UV malam.");
     }
-    else if (cmdText == "6" || cmdText == "LAPORAN" || cmdText.indexOf("LAPORAN") !== -1) {
-      var laporanText = generateLaporan12JamText(ss, "Permintaan Manual via WhatsApp");
-      kirimWhatsAppFonnteSingle(ss, sender, laporanText);
-    }
-    else if (cmdText == "MENU" || cmdText == "HELP" || cmdText == "TES" || cmdText == "HI" || cmdText == "HALO") {
+    else if (cmdText == "0" || cmdText == "MENU" || cmdText == "HELP" || cmdText == "TES" || cmdText == "HI" || cmdText == "HALO") {
       kirimWhatsAppFonnteSingle(ss, sender, "👋 Halo! *GentaBot* aktif.\n🔌 *Status Alat:* " + st.connLabel);
     }
 
