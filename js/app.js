@@ -512,7 +512,7 @@
             spkCooldownTimer = setInterval(() => {
                 spkRemainingSeconds--;
                 if (spkRemainingSeconds <= 0) {
-                    stopSpeaker("Standby Otomatis (Cooldown Selesai)");
+                    stopSpeaker("Standby Otomatis (Cooldown Selesai)", silent);
                 } else {
                     updateSpeakerUI();
                 }
@@ -612,20 +612,13 @@
                 ? "🌙 Jadwal Malam Aktif (18:00 - 06:00) • Fototaksis Serangga/Wereng Malam"
                 : "☀️ Siang Hari • Standby (Lampu UV hanya menyala pada malam hari)";
 
-            // Speaker: aktif 1 menit saat hama terdeteksi
-            if (threatType === "MANUSIA") {
-                threatLevel = "warn";
-                if (actuatorState.spkActive) stopSpeaker("Bypass Keamanan (Meredam Suara untuk Petani/Manusia)");
-            } else if (threatType === "BURUNG") {
+            // Hanya tampilan (silent): pemutaran suara diputuskan oleh fusi di alat
+            if (threatType === "BURUNG") {
                 threatLevel = "high";
-                triggerSpeaker(`🚨 Terdeteksi Burung di ${sectorLabel} (${distance}cm) • Suara Predator Aktif 1 Menit`, false, false, 1);
+                triggerSpeaker(`🚨 Terdeteksi Burung di ${sectorLabel} (${distance}cm)`, false, true, 1);
             } else if (threatType === "HEWAN") {
                 threatLevel = "high";
-                triggerSpeaker(`🚨 Terdeteksi Tikus/Hewan di ${sectorLabel} • Frekuensi Pengacau Aktif 1 Menit`, false, false, 2);
-            } else if (soundLevel > micAlarmThreshold()) {
-                threatLevel = "high";
-                threatType = "SUARA BISING";
-                triggerSpeaker(`🚨 Suara Bising Lahan (${soundLevel} dB) • Audio Repeller Triggered (1 Menit)`, false, false, 1);
+                triggerSpeaker(`🚨 Terdeteksi Tikus/Hewan di ${sectorLabel} (${distance}cm)`, false, true, 2);
             } else if (actuatorState.spkActive && spkRemainingSeconds > 0) {
                 threatLevel = "warn";
             }
@@ -823,7 +816,7 @@
                 if (sec.obj === 3) objType = "MANUSIA";
                 else if (sec.obj === 1) objType = "BURUNG";
                 else if (sec.obj === 2) objType = "HEWAN";
-                else objType = classifyEnergy(maxEng);
+                else objType = null; // klasifikasi hanya dari firmware
 
                 // Jarak acuan (dihitung sebelum keputusan terdeteksi/tidak)
                 let rawPos = 0;
@@ -843,11 +836,12 @@
                 const isDetected = objType !== null;
                 const style = isDetected ? TYPE_STYLE[objType] : null;
 
-                let acuanPos = 0;
+                const acuanPos = (isDetected || mEng > 0 || effStat > 0) ? rawPos : 0;
                 if (isDetected) {
-                    acuanPos = rawPos;
 
-                    if (activeSektor === -1 || maxEng > highestEnergy) {
+                    const isPest = objType !== "MANUSIA";
+                    const curPest = activeSektor !== -1 && maxObjType !== "MANUSIA";
+                    if (activeSektor === -1 || (isPest && !curPest) || (isPest === curPest && maxEng > highestEnergy)) {
                         highestEnergy = maxEng;
                         activeSektor = sec.id;
                         maxObjType = objType;
@@ -914,7 +908,7 @@
                 $('radDistM').innerText = finalDist + " cm";
                 $('radDistS').innerText = sektorL;
                 $('radNrgM').innerText = finalNrg;
-                $('radNrgS').innerText = (maxObjType === "MANUSIA") ? "BYPASS (Petani)" : "HAMA (Aktif)";
+                $('radNrgS').innerText = (maxObjType === "MANUSIA") ? "DIABAIKAN" : "HAMA (Aktif)";
 
                 evaluateActuators(maxObjType, sektorL, finalDist, lastSound);
             } else {
