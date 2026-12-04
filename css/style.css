@@ -136,9 +136,13 @@
             background-attachment: fixed;
             color: var(--text-main);
             min-height: 100vh;
+            min-height: 100dvh;
             overflow-x: hidden;
             display: flex;
             justify-content: center;
+        }
+        @supports (overflow: clip) {
+            body { overflow-x: clip; }
         }
 
         button { font: inherit; }
@@ -318,6 +322,112 @@
         .weather-badge.w-rain .weather-ico, .weather-badge.w-rain span { color: var(--warn); }
         .weather-badge.w-storm { background: var(--wine-bg); border-color: var(--wine-line); }
         .weather-badge.w-storm .weather-ico, .weather-badge.w-storm span { color: var(--wine-soft); }
+
+        /* Weather Station Card (Mikroklimat Pertanian) */
+        .weather-station-card {
+            margin-top: 10px;
+            background: var(--bg-card-2);
+            border: 1px solid var(--border-subtle);
+            border-left: 3px solid var(--blue-soft);
+            border-radius: var(--radius-md);
+            padding: 10px 12px;
+            transition: border-color 0.25s, background-color 0.25s;
+        }
+        .weather-station-card.w-sun { border-left-color: var(--lime-fill); }
+        .weather-station-card.w-cloud { border-left-color: var(--blue-soft); }
+        .weather-station-card.w-rain { border-left-color: var(--warn); }
+        .weather-station-card.w-storm { border-left-color: var(--wine-soft); }
+
+        .ws-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        .ws-title-wrap {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+        .ws-ico-box {
+            width: 34px;
+            height: 34px;
+            border-radius: var(--radius-sm);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            background: var(--blue-bg);
+            border: 1px solid var(--blue-line);
+            color: var(--blue-soft);
+        }
+        .ws-ico-box .ws-ico { width: 18px; height: 18px; }
+        .weather-station-card.w-sun .ws-ico-box { background: var(--lime-bg); border-color: var(--lime-line); color: var(--lime-fg); }
+        .weather-station-card.w-cloud .ws-ico-box { background: var(--blue-bg); border-color: var(--blue-line); color: var(--blue-soft); }
+        .weather-station-card.w-rain .ws-ico-box { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn); }
+        .weather-station-card.w-storm .ws-ico-box { background: var(--wine-bg); border-color: var(--wine-line); color: var(--wine-soft); }
+
+        .ws-kicker {
+            font-size: 9px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.4px;
+            color: var(--text-muted);
+            margin-bottom: 2px;
+        }
+        .ws-forecast-main {
+            font-size: 13px;
+            font-weight: 800;
+            color: var(--text-main);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .weather-station-card.w-sun .ws-forecast-main { color: var(--lime-fg); }
+        .weather-station-card.w-cloud .ws-forecast-main { color: var(--blue-soft); }
+        .weather-station-card.w-rain .ws-forecast-main { color: var(--warn); }
+        .weather-station-card.w-storm .ws-forecast-main { color: var(--wine-soft); }
+
+        .ws-z-badge {
+            font-family: var(--mono);
+            font-size: 9.5px;
+            font-weight: 700;
+            padding: 3px 7px;
+            border-radius: var(--radius-full);
+            background: var(--bg-app);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-muted);
+            flex-shrink: 0;
+        }
+        .ws-meta-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 8px;
+            padding-top: 8px;
+            border-top: 1px solid var(--border-subtle);
+        }
+        .ws-meta-item {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+        }
+        .ws-meta-label {
+            font-size: 8.5px;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+        .ws-meta-val {
+            font-family: var(--mono);
+            font-size: 10.5px;
+            font-weight: 700;
+            color: var(--text-main);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
         .header.is-compact .header-right {
             flex: 0 0 auto;
             flex-direction: row;
@@ -1143,12 +1253,13 @@
         ::selection { background: var(--blue); color: #fff; }
         /* ===== Bar navigasi bawah melayang (floating pill ala X/Twitter) ===== */
         .bottom-nav {
-            left: 50%; right: auto;
-            bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+            left: 0; right: 0;
+            bottom: calc(max(22px, 14px + env(safe-area-inset-bottom, 0px)) + var(--vv-bottom, 0px));
             width: calc(100% - 24px);
             max-width: 440px;
-            transform: translateX(-50%);
-            margin: 0;
+            margin: 0 auto;
+            transform: translateZ(0);
+            will-change: transform;
             display: grid;
             grid-template-columns: repeat(6, 1fr);
             gap: 2px;
@@ -1191,7 +1302,7 @@
             .nav-btn { font-size: 9px; }
             .nav-btn svg { width: 19px; height: 19px; }
         }
-        .container { padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+        .container { padding-bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
 
         /* ===== Header tetap terlihat saat halaman di-scroll ===== */
         .header {

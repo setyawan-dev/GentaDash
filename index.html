@@ -455,6 +455,36 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- Weather Station (Zambretti) -->
+                <div class="weather-station-card w-cloud" id="wsStationCard">
+                    <div class="ws-header">
+                        <div class="ws-title-wrap">
+                            <div class="ws-ico-box">
+                                <svg class="ico ws-ico" aria-hidden="true"><use id="wsIcoUse" href="#i-cloud"/></svg>
+                            </div>
+                            <div>
+                                <div class="ws-kicker">Weather Station • Zambretti (12–24 Jam)</div>
+                                <div class="ws-forecast-main" id="wsForecastText">Menunggu Data Cuaca</div>
+                            </div>
+                        </div>
+                        <span class="ws-z-badge" id="wsZBadge">Z = --</span>
+                    </div>
+                    <div class="ws-meta-grid">
+                        <div class="ws-meta-item">
+                            <span class="ws-meta-label">Tren Tekanan</span>
+                            <span class="ws-meta-val" id="wsTrendText">--</span>
+                        </div>
+                        <div class="ws-meta-item">
+                            <span class="ws-meta-label">Tekanan P0</span>
+                            <span class="ws-meta-val" id="wsP0Text">-- hPa</span>
+                        </div>
+                        <div class="ws-meta-item">
+                            <span class="ws-meta-label">Delta 3 Jam</span>
+                            <span class="ws-meta-val" id="wsDpText">-- hPa</span>
+                        </div>
+                    </div>
+                </div>
             </div>
 
             <!-- INA219 -->
@@ -606,6 +636,27 @@
 
         <!-- ========== TAB 3: CONTROL ========== -->
         <main id="tab3" class="tab-content">
+            <div class="glass-card">
+                <div class="section-header">
+                    <div class="section-title">
+                        <svg class="ico ico-md" aria-hidden="true"><use href="#i-speaker"/></svg>
+                        Volume Tetap Speaker (DFPlayer)
+                    </div>
+                    <span class="section-badge" id="fixedVolBadge">30 / 30</span>
+                </div>
+                <p style="font-size: 10px; color: var(--text-muted); margin-bottom: 10px;">
+                    Mengatur volume tetap untuk sistem pengusir hama otomatis dan volume awal saat perangkat menyala (skala DFPlayer 0–30). Dapat diatur langsung tanpa Manual Override dan tersinkronisasi ke semua pengguna.
+                </p>
+                <div class="volume-slider-box">
+                    <div class="volume-slider-head">
+                        <span>0 (Senyap)</span>
+                        <span id="fixedVolPct" style="color: var(--lime-fg); font-weight: 700;">100%</span>
+                        <span>30 (Maks)</span>
+                    </div>
+                    <input type="range" id="fixedVolSlider" class="volume-range" min="0" max="30" value="30" aria-label="Volume tetap speaker" oninput="previewFixedVolume(this.value)" onchange="applyFixedVolume(this.value)">
+                </div>
+            </div>
+
             <div class="glass-card">
                 <div class="section-header">
                     <div class="section-title">
@@ -861,27 +912,6 @@
                             </button>
                         </div>
                     </div>
-                </div>
-            </div>
-
-            <div class="glass-card">
-                <div class="section-header">
-                    <div class="section-title">
-                        <svg class="ico ico-md" aria-hidden="true"><use href="#i-speaker"/></svg>
-                        Volume Tetap Speaker (DFPlayer)
-                    </div>
-                    <span class="section-badge" id="fixedVolBadge">30 / 30</span>
-                </div>
-                <p style="font-size: 10px; color: var(--text-muted); margin-bottom: 10px;">
-                    Mengatur volume tetap untuk sistem pengusir hama otomatis dan volume awal saat perangkat menyala (skala DFPlayer 0–30). Tersinkronisasi ke semua pengguna.
-                </p>
-                <div class="volume-slider-box">
-                    <div class="volume-slider-head">
-                        <span>0 (Senyap)</span>
-                        <span id="fixedVolPct" style="color: var(--lime-fg); font-weight: 700;">100%</span>
-                        <span>30 (Maks)</span>
-                    </div>
-                    <input type="range" id="fixedVolSlider" class="volume-range" min="0" max="30" value="30" aria-label="Volume tetap speaker" oninput="previewFixedVolume(this.value)" onchange="applyFixedVolume(this.value)">
                 </div>
             </div>
 

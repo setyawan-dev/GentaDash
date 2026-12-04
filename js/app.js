@@ -3023,10 +3023,6 @@
 
         function updateWeatherWidget(data) {
             if (!data || data.z_txt === undefined) return;
-            const badge = $('weatherBadge');
-            const txtEl = $('weatherForecastText');
-            const icoUse = $('weatherIcoUse');
-            if (!badge || !txtEl || !icoUse) return;
             const forecast = String(data.z_txt || "Stabil");
             const trend = String(data.z_tr || "Stabil");
             const icoType = String(data.z_ico || "cloud");
@@ -3034,7 +3030,6 @@
             const dp = toNum(data.z_dp);
             const zNum = toNum(data.z_num);
             const arrow = trend === "Naik" ? "↗" : (trend === "Turun" ? "↘" : "→");
-            txtEl.innerText = `${arrow} ${forecast}`;
             const iconMap = {
                 sun: "#i-weather-sun",
                 partly: "#i-weather-partly",
@@ -3042,15 +3037,41 @@
                 rain: "#i-weather-rain",
                 storm: "#i-weather-storm"
             };
-            icoUse.setAttribute("href", iconMap[icoType] || "#i-cloud");
-            badge.classList.remove("w-sun", "w-cloud", "w-rain", "w-storm");
-            if (icoType === "sun" || icoType === "partly") badge.classList.add("w-sun");
-            else if (icoType === "rain") badge.classList.add("w-rain");
-            else if (icoType === "storm") badge.classList.add("w-storm");
-            else badge.classList.add("w-cloud");
-            const p0Str = p0 !== null ? p0.toFixed(1) + " hPa" : "--";
-            const dpStr = dp !== null ? (dp >= 0 ? "+" : "") + dp.toFixed(2) + " hPa/3j" : "--";
-            badge.title = `Zambretti Z=${zNum ?? '--'} | ${forecast} | P0: ${p0Str} | Tren: ${trend} (${dpStr})`;
+            const icoHref = iconMap[icoType] || "#i-cloud";
+            const stateClass = (icoType === "sun" || icoType === "partly")
+                ? "w-sun"
+                : (icoType === "rain" ? "w-rain" : (icoType === "storm" ? "w-storm" : "w-cloud"));
+            const p0Str = p0 !== null ? p0.toFixed(1) + " hPa" : "-- hPa";
+            const dpStr = dp !== null ? (dp >= 0 ? "+" : "") + dp.toFixed(2) + " hPa" : "-- hPa";
+
+            const badge = $('weatherBadge');
+            const txtEl = $('weatherForecastText');
+            const icoUse = $('weatherIcoUse');
+            if (badge && txtEl && icoUse) {
+                txtEl.innerText = `${arrow} ${forecast}`;
+                icoUse.setAttribute("href", icoHref);
+                badge.classList.remove("w-sun", "w-cloud", "w-rain", "w-storm");
+                badge.classList.add(stateClass);
+                badge.title = `Zambretti Z=${zNum ?? '--'} | ${forecast} | P0: ${p0Str} | Tren: ${trend} (${dpStr}/3j)`;
+            }
+
+            const wsCard = $('wsStationCard');
+            const wsIco = $('wsIcoUse');
+            const wsTxt = $('wsForecastText');
+            const wsZ = $('wsZBadge');
+            const wsTr = $('wsTrendText');
+            const wsP0 = $('wsP0Text');
+            const wsDp = $('wsDpText');
+            if (wsCard) {
+                wsCard.classList.remove("w-sun", "w-cloud", "w-rain", "w-storm");
+                wsCard.classList.add(stateClass);
+            }
+            if (wsIco) wsIco.setAttribute("href", icoHref);
+            if (wsTxt) wsTxt.innerText = forecast;
+            if (wsZ) wsZ.innerText = `Z = ${zNum !== null ? zNum : '--'}`;
+            if (wsTr) wsTr.innerText = `${arrow} ${trend}`;
+            if (wsP0) wsP0.innerText = p0Str;
+            if (wsDp) wsDp.innerText = dpStr;
         }
 
         window.onload = function () {
@@ -3137,6 +3158,38 @@
             }, { passive: true });
 
             update();
+        })();
+
+/* ===== Bottom Nav VisualViewport Sync (Mobile Toolbar / System Nav Clearance) ===== */
+        (function () {
+            var vv = window.visualViewport;
+            if (!vv) return;
+            var root = document.documentElement;
+            var rafPending = false;
+            var lastVal = '';
+
+            function syncBottomOffset() {
+                rafPending = false;
+                var rawGap = window.innerHeight - (vv.height + vv.offsetTop);
+                /* Abaikan gap besar (>140px) saat keyboard virtual terbuka */
+                var gap = (rawGap > 0 && rawGap <= 140) ? rawGap : 0;
+                var val = gap.toFixed(1) + 'px';
+                if (val !== lastVal) {
+                    lastVal = val;
+                    root.style.setProperty('--vv-bottom', val);
+                }
+            }
+
+            function scheduleSync() {
+                if (rafPending) return;
+                rafPending = true;
+                requestAnimationFrame(syncBottomOffset);
+            }
+
+            vv.addEventListener('resize', scheduleSync, { passive: true });
+            vv.addEventListener('scroll', scheduleSync, { passive: true });
+            window.addEventListener('resize', scheduleSync, { passive: true });
+            syncBottomOffset();
         })();
 
 /* ===== Genta Cloud Sync & WA Integration ===== */
