@@ -1098,7 +1098,6 @@
         /* ---------- Chart.js ---------- */
         let chartInstance = null;
         let activeChartKey = '';
-        let battChartInstance = null;
         let lastBattCharging = false;
         const maxDataPoints = 20;
         let histLabels = [];
@@ -1667,7 +1666,6 @@
 
             applyChartTheme();
             if (activeChartKey && chartMeta) openChart(chartMeta.sensorKey, chartMeta.title, chartMeta.unit, chartMeta.colorHex);
-            updateBatteryChart(lastBattCharging);
         }
 
         function toggleTheme() { applyTheme(currentTheme === 'light' ? 'dark' : 'light'); }
@@ -1743,11 +1741,17 @@
                         y: {
                             grid: { color: gridColor },
                             ticks: { font: { size: 9 } },
-                            beginAtZero: ['sound', 'current', 'power', 'ai'].includes(sensorKey)
+                            min: sensorKey === 'soc' ? 0 : undefined,
+                            max: sensorKey === 'soc' ? 100 : undefined,
+                            beginAtZero: ['sound', 'current', 'power', 'ai', 'soc'].includes(sensorKey)
                         }
                     }
                 }
             });
+        }
+
+        function openBatteryChart() {
+            openChart('soc', 'Persentase Baterai', '%', lastBattCharging ? '#8ba4f4' : '#b8d94e');
         }
 
         function closeChart() {
@@ -1755,104 +1759,6 @@
             activeChartKey = '';
             chartMeta = null;
             if (chartInstance) { chartInstance.destroy(); chartInstance = null; }
-        }
-
-        function battChartPalette(isCharging) {
-            return chartColor(isCharging ? '#8ba4f4' : '#b8d94e');
-        }
-
-        function makeBattGradient(ctx, color) {
-            const gradient = ctx.createLinearGradient(0, 0, 0, 76);
-            gradient.addColorStop(0, color + '55');
-            gradient.addColorStop(1, color + '05');
-            return gradient;
-        }
-
-        function initBatteryChart() {
-            const canvas = $('battSocChart');
-            if (!canvas || typeof Chart === 'undefined') return;
-            applyChartTheme();
-            const ctx = canvas.getContext('2d');
-            if (battChartInstance) battChartInstance.destroy();
-
-            const color = battChartPalette(lastBattCharging);
-            const gridColor = themeVar('--border-subtle');
-
-            battChartInstance = new Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels: histLabels,
-                    datasets: [{
-                        label: 'Baterai (%)',
-                        data: histData.soc,
-                        borderColor: color,
-                        backgroundColor: makeBattGradient(ctx, color),
-                        fill: true,
-                        tension: 0.35,
-                        spanGaps: true,
-                        pointRadius: 2,
-                        pointHoverRadius: 4,
-                        pointBackgroundColor: color,
-                        borderWidth: 2
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    animation: false,
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                            backgroundColor: themeVar('--bg-card'),
-                            titleColor: themeVar('--text-main'),
-                            bodyColor: themeVar('--text-muted'),
-                            borderColor: themeVar('--border-strong'),
-                            borderWidth: 1,
-                            padding: 6,
-                            callbacks: {
-                                label: (ctxItem) => ` ${ctxItem.parsed.y}% (${lastBattCharging ? 'Charging' : 'Tidak Charging'})`
-                            }
-                        }
-                    },
-                    scales: {
-                        x: { display: false },
-                        y: {
-                            min: 0,
-                            max: 100,
-                            grid: { color: gridColor },
-                            ticks: {
-                                stepSize: 50,
-                                font: { size: 8 },
-                                callback: (val) => val + '%'
-                            }
-                        }
-                    }
-                }
-            });
-        }
-
-        function updateBatteryChart(isCharging) {
-            lastBattCharging = !!isCharging;
-            if (!battChartInstance) {
-                initBatteryChart();
-                return;
-            }
-            const canvas = $('battSocChart');
-            if (!canvas) return;
-            const ctx = canvas.getContext('2d');
-            const color = battChartPalette(lastBattCharging);
-            const gridColor = themeVar('--border-subtle');
-            const ds = battChartInstance.data.datasets[0];
-
-            ds.borderColor = color;
-            ds.backgroundColor = makeBattGradient(ctx, color);
-            ds.pointBackgroundColor = color;
-            battChartInstance.options.scales.y.grid.color = gridColor;
-            battChartInstance.options.plugins.tooltip.backgroundColor = themeVar('--bg-card');
-            battChartInstance.options.plugins.tooltip.titleColor = themeVar('--text-main');
-            battChartInstance.options.plugins.tooltip.bodyColor = themeVar('--text-muted');
-            battChartInstance.options.plugins.tooltip.borderColor = themeVar('--border-strong');
-            battChartInstance.update();
         }
 
         let fixedVolume = (() => {
@@ -3042,8 +2948,17 @@
             pushHist('ai', ai_val);
             pushHist('soc', battState ? parseFloat(battState.soc.toFixed(1)) : null);
 
-            updateBatteryChart(battState ? battState.charging : false);
-            if (activeChartKey !== '' && chartInstance !== null) chartInstance.update();
+            lastBattCharging = !!(battState && battState.charging);
+            if (activeChartKey === 'soc' && chartMeta) {
+                const cHex = lastBattCharging ? '#8ba4f4' : '#b8d94e';
+                if (chartMeta.colorHex !== cHex) {
+                    openChart('soc', 'Persentase Baterai', '%', cHex);
+                } else if (chartInstance !== null) {
+                    chartInstance.update();
+                }
+            } else if (activeChartKey !== '' && chartInstance !== null) {
+                chartInstance.update();
+            }
 
             // Sinkronisasi status manual & aktuator dari firmware
             if (data.manual !== undefined) {
@@ -3184,7 +3099,6 @@
 
         window.onload = function () {
             applyTheme(themeMode, false);
-            initBatteryChart();
             initMQTT();
             updateSectorDisplay();
             updateNightStatusUI();

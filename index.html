@@ -135,7 +135,7 @@
                 </div>
 
                 <!-- KAPASITAS BATERAI -->
-                <div class="quick-batt-box" id="quickBattBox">
+                <div class="quick-batt-box" id="quickBattBox" onclick="openBatteryChart()">
                     <div class="qb-top">
                         <div class="qb-title-wrap">
                             <span class="qb-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-battery"/></svg> Baterai</span>
@@ -145,9 +145,6 @@
                     </div>
                     <div class="custom-progress-track" style="height: 6px; margin-top: 6px;">
                         <div id="battSocFill" class="custom-progress-fill fill-growth" style="width: 0%;"></div>
-                    </div>
-                    <div class="qb-chart-wrap">
-                        <canvas id="battSocChart" aria-label="Grafik perubahan persentase baterai"></canvas>
                     </div>
                 </div>
 

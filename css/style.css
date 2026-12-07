@@ -665,24 +665,37 @@
 
         /* --- Quick Frame: Battery SoC & Pest Detection --- */
         .quick-batt-box {
+            position: relative;
             background: var(--bg-card-2);
             border: 1px solid var(--border-subtle);
             border-left: 3px solid var(--lime-fill);
             border-radius: var(--radius-md);
             padding: 8px 10px;
             margin-bottom: 10px;
-            transition: border-left-color 0.25s ease;
+            cursor: pointer;
+            transition: background 0.15s, border-color 0.15s, border-left-color 0.25s ease, transform 0.15s;
+        }
+        .quick-batt-box:hover {
+            border-top-color: var(--border-strong);
+            border-right-color: var(--border-strong);
+            border-bottom-color: var(--border-strong);
+            transform: translateY(-1px);
+        }
+        .quick-batt-box:active {
+            background: var(--card-press);
+        }
+        .quick-batt-box::after {
+            content: '↗';
+            position: absolute;
+            top: 6px;
+            right: 7px;
+            font-size: 9px;
+            color: var(--text-dim);
         }
         .quick-batt-box.is-charging {
             border-left-color: var(--blue-soft);
         }
-        .qb-chart-wrap {
-            position: relative;
-            height: 76px;
-            width: 100%;
-            margin-top: 8px;
-        }
-        .qb-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+        .qb-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding-right: 14px; }
         .qb-title-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
         .qb-label { font-size: 10.5px; font-weight: 700; color: var(--text-main); display: flex; align-items: center; gap: 5px; }
         .qb-status-pill {
