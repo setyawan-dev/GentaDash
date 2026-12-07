@@ -671,6 +671,16 @@
             border-radius: var(--radius-md);
             padding: 8px 10px;
             margin-bottom: 10px;
+            transition: border-left-color 0.25s ease;
+        }
+        .quick-batt-box.is-charging {
+            border-left-color: var(--blue-soft);
+        }
+        .qb-chart-wrap {
+            position: relative;
+            height: 76px;
+            width: 100%;
+            margin-top: 8px;
         }
         .qb-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
         .qb-title-wrap { display: flex; align-items: center; gap: 6px; min-width: 0; }
