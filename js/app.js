@@ -1098,9 +1098,88 @@
         /* ---------- Chart.js ---------- */
         let chartInstance = null;
         let activeChartKey = '';
-        let battChartInstance = null;
-        let battChartOpen = true;
         let lastBattCharging = false;
+
+        const BATT_DAILY_STORAGE_KEY = 'genta_batt_daily_hist';
+        const BATT_DAILY_MIN_INTERVAL_MS = 30000;
+        const BATT_DAILY_MAX_POINTS = 2880;
+        let lastBattSavedMs = 0;
+        let lastBattSavedCharging = null;
+
+        function getTodayDateKey() {
+            const d = new Date();
+            return [
+                d.getFullYear(),
+                String(d.getMonth() + 1).padStart(2, '0'),
+                String(d.getDate()).padStart(2, '0')
+            ].join('-');
+        }
+
+        function createEmptyDailyBatteryHistory() {
+            return { date: getTodayDateKey(), labels: [], soc: [], charging: [] };
+        }
+
+        function loadDailyBatteryHistory() {
+            const today = getTodayDateKey();
+            try {
+                const raw = lsGet(BATT_DAILY_STORAGE_KEY);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && parsed.date === today && Array.isArray(parsed.labels) && Array.isArray(parsed.soc) && Array.isArray(parsed.charging)) {
+                        const len = Math.min(parsed.labels.length, parsed.soc.length, parsed.charging.length);
+                        const hist = {
+                            date: today,
+                            labels: parsed.labels.slice(-BATT_DAILY_MAX_POINTS, len),
+                            soc: parsed.soc.slice(-BATT_DAILY_MAX_POINTS, len),
+                            charging: parsed.charging.slice(-BATT_DAILY_MAX_POINTS, len)
+                        };
+                        if (hist.charging.length > 0) {
+                            lastBattSavedCharging = !!hist.charging[hist.charging.length - 1];
+                        }
+                        return hist;
+                    }
+                }
+            } catch (e) { /* abaikan data corrupt */ }
+            const fresh = createEmptyDailyBatteryHistory();
+            lsSet(BATT_DAILY_STORAGE_KEY, JSON.stringify(fresh));
+            return fresh;
+        }
+
+        let battDailyHist = loadDailyBatteryHistory();
+
+        function saveDailyBatteryHistory() {
+            lsSet(BATT_DAILY_STORAGE_KEY, JSON.stringify(battDailyHist));
+        }
+
+        function pushDailyBatteryHistory(timeStr, socVal, isCharging) {
+            const today = getTodayDateKey();
+            if (battDailyHist.date !== today) {
+                battDailyHist = createEmptyDailyBatteryHistory();
+                lastBattSavedMs = 0;
+                lastBattSavedCharging = null;
+            }
+            if (socVal === null || socVal === undefined || isNaN(socVal)) return false;
+
+            const nowMs = Date.now();
+            const chg = !!isCharging;
+            const modeChanged = lastBattSavedCharging !== null && lastBattSavedCharging !== chg;
+            if (battDailyHist.labels.length > 0 && !modeChanged && (nowMs - lastBattSavedMs) < BATT_DAILY_MIN_INTERVAL_MS) {
+                return false;
+            }
+
+            battDailyHist.labels.push(timeStr);
+            battDailyHist.soc.push(socVal);
+            battDailyHist.charging.push(chg);
+            if (battDailyHist.labels.length > BATT_DAILY_MAX_POINTS) {
+                battDailyHist.labels.shift();
+                battDailyHist.soc.shift();
+                battDailyHist.charging.shift();
+            }
+            lastBattSavedMs = nowMs;
+            lastBattSavedCharging = chg;
+            saveDailyBatteryHistory();
+            return true;
+        }
         const maxDataPoints = 20;
         let histLabels = [];
         const histKeys = ['temp', 'hum', 'vpd', 'press', 'alt', 'batt', 'current', 'power', 'sound', 'ai', 'soc'];
@@ -1668,7 +1747,6 @@
 
             applyChartTheme();
             if (activeChartKey && chartMeta) openChart(chartMeta.sensorKey, chartMeta.title, chartMeta.unit, chartMeta.colorHex);
-            if (battChartOpen) updateBatteryChart(lastBattCharging);
         }
 
         function toggleTheme() { applyTheme(currentTheme === 'light' ? 'dark' : 'light'); }
@@ -1695,9 +1773,19 @@
             chartMeta = { sensorKey, title, unit, colorHex };
             activeChartKey = sensorKey;
             $('chartModalTitle').innerText = title;
+            const subEl = $('chartModalSubtitle');
+            if (subEl) {
+                subEl.innerText = sensorKey === 'soc'
+                    ? 'Riwayat persentase baterai hari ini (Biru: Charge • Hijau: Normal)'
+                    : 'Riwayat data live telemetri 20 pembacaan terakhir';
+            }
             $('chartModal').style.display = 'flex';
 
             applyChartTheme();
+            const isSoc = sensorKey === 'soc';
+            if (isSoc && battDailyHist.date !== getTodayDateKey()) {
+                battDailyHist = loadDailyBatteryHistory();
+            }
             const color = chartColor(colorHex);
             const ctx = $('sensorChart').getContext('2d');
             if (chartInstance) chartInstance.destroy();
@@ -1707,20 +1795,26 @@
             gradient.addColorStop(1, color + '05');
             const gridColor = themeVar('--border-subtle');
 
+            const labels = isSoc ? battDailyHist.labels : histLabels;
+            const seriesData = isSoc ? battDailyHist.soc : histData[sensorKey];
+            const pointBg = isSoc
+                ? battDailyHist.charging.map((chg) => chartColor(chg ? '#8ba4f4' : '#b8d94e'))
+                : color;
+
             chartInstance = new Chart(ctx, {
                 type: 'line',
                 data: {
-                    labels: histLabels,
+                    labels,
                     datasets: [{
                         label: `${title} (${unit})`,
-                        data: histData[sensorKey],
+                        data: seriesData,
                         borderColor: color,
                         backgroundColor: gradient,
                         fill: true,
                         tension: 0.3,
                         spanGaps: true,
-                        pointRadius: 3,
-                        pointBackgroundColor: color,
+                        pointRadius: isSoc && labels.length > 60 ? 2 : 3,
+                        pointBackgroundColor: pointBg,
                         borderWidth: 2
                     }]
                 },
@@ -1736,16 +1830,25 @@
                             bodyColor: themeVar('--text-muted'),
                             borderColor: themeVar('--border-strong'),
                             borderWidth: 1,
-                            padding: 8
+                            padding: 8,
+                            callbacks: isSoc ? {
+                                label: (ctxItem) => {
+                                    const chg = battDailyHist.charging[ctxItem.dataIndex];
+                                    return ` ${ctxItem.parsed.y}% (${chg ? 'Mode Charge' : 'Mode Normal'})`;
+                                }
+                            } : undefined
                         }
                     },
                     scales: {
                         x: { grid: { color: gridColor }, ticks: { maxTicksLimit: 6, font: { size: 9 } } },
                         y: {
                             grid: { color: gridColor },
-                            ticks: { font: { size: 9 } },
-                            min: sensorKey === 'soc' ? 0 : undefined,
-                            max: sensorKey === 'soc' ? 100 : undefined,
+                            ticks: {
+                                font: { size: 9 },
+                                callback: isSoc ? (val) => val + '%' : undefined
+                            },
+                            min: isSoc ? 0 : undefined,
+                            max: isSoc ? 100 : undefined,
                             beginAtZero: ['sound', 'current', 'power', 'ai', 'soc'].includes(sensorKey)
                         }
                     }
@@ -1753,117 +1856,8 @@
             });
         }
 
-        function toggleBatteryChart() {
-            battChartOpen = !battChartOpen;
-            const box = $('quickBattBox');
-            const wrap = $('battChartWrap');
-            const top = box ? box.querySelector('.qb-top') : null;
-            if (box) box.classList.toggle('is-collapsed', !battChartOpen);
-            if (wrap) wrap.classList.toggle('is-collapsed', !battChartOpen);
-            if (top) top.setAttribute('aria-expanded', battChartOpen ? 'true' : 'false');
-            if (battChartOpen) {
-                updateBatteryChart(lastBattCharging);
-                if (battChartInstance) battChartInstance.resize();
-            }
-        }
-
-        function battChartPalette(isCharging) {
-            return chartColor(isCharging ? '#8ba4f4' : '#b8d94e');
-        }
-
-        function makeBattGradient(ctx, color) {
-            const gradient = ctx.createLinearGradient(0, 0, 0, 76);
-            gradient.addColorStop(0, color + '55');
-            gradient.addColorStop(1, color + '05');
-            return gradient;
-        }
-
-        function initBatteryChart() {
-            const canvas = $('battSocChart');
-            if (!canvas || typeof Chart === 'undefined') return;
-            applyChartTheme();
-            const ctx = canvas.getContext('2d');
-            if (battChartInstance) battChartInstance.destroy();
-
-            const color = battChartPalette(lastBattCharging);
-            const gridColor = themeVar('--border-subtle');
-
-            battChartInstance = new Chart(ctx, {
-                type: 'line',
-                data: {
-                    labels: histLabels,
-                    datasets: [{
-                        label: 'Baterai (%)',
-                        data: histData.soc,
-                        borderColor: color,
-                        backgroundColor: makeBattGradient(ctx, color),
-                        fill: true,
-                        tension: 0.35,
-                        spanGaps: true,
-                        pointRadius: 2,
-                        pointHoverRadius: 4,
-                        pointBackgroundColor: color,
-                        borderWidth: 2
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    animation: false,
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                            backgroundColor: themeVar('--bg-card'),
-                            titleColor: themeVar('--text-main'),
-                            bodyColor: themeVar('--text-muted'),
-                            borderColor: themeVar('--border-strong'),
-                            borderWidth: 1,
-                            padding: 6,
-                            callbacks: {
-                                label: (ctxItem) => ` ${ctxItem.parsed.y}% (${lastBattCharging ? 'Charging' : 'Tidak Charging'})`
-                            }
-                        }
-                    },
-                    scales: {
-                        x: { display: false },
-                        y: {
-                            min: 0,
-                            max: 100,
-                            grid: { color: gridColor },
-                            ticks: {
-                                stepSize: 50,
-                                font: { size: 8 },
-                                callback: (val) => val + '%'
-                            }
-                        }
-                    }
-                }
-            });
-        }
-
-        function updateBatteryChart(isCharging) {
-            lastBattCharging = !!isCharging;
-            if (!battChartOpen) return;
-            if (!battChartInstance) {
-                initBatteryChart();
-                return;
-            }
-            const canvas = $('battSocChart');
-            if (!canvas) return;
-            const ctx = canvas.getContext('2d');
-            const color = battChartPalette(lastBattCharging);
-            const gridColor = themeVar('--border-subtle');
-            const ds = battChartInstance.data.datasets[0];
-
-            ds.borderColor = color;
-            ds.backgroundColor = makeBattGradient(ctx, color);
-            ds.pointBackgroundColor = color;
-            battChartInstance.options.scales.y.grid.color = gridColor;
-            battChartInstance.options.plugins.tooltip.backgroundColor = themeVar('--bg-card');
-            battChartInstance.options.plugins.tooltip.titleColor = themeVar('--text-main');
-            battChartInstance.options.plugins.tooltip.bodyColor = themeVar('--text-muted');
-            battChartInstance.options.plugins.tooltip.borderColor = themeVar('--border-strong');
-            battChartInstance.update();
+        function openBatteryChart() {
+            openChart('soc', 'Persentase Baterai', '%', lastBattCharging ? '#8ba4f4' : '#b8d94e');
         }
 
         function closeChart() {
@@ -3060,8 +3054,24 @@
             pushHist('ai', ai_val);
             pushHist('soc', battState ? parseFloat(battState.soc.toFixed(1)) : null);
 
-            updateBatteryChart(battState ? battState.charging : false);
-            if (activeChartKey !== '' && chartInstance !== null) chartInstance.update();
+            const isBattCharging = !!(battState && battState.charging);
+            lastBattCharging = isBattCharging;
+            if (battState) {
+                pushDailyBatteryHistory(timeStr, parseFloat(battState.soc.toFixed(1)), isBattCharging);
+            }
+            if (activeChartKey === 'soc' && chartInstance !== null) {
+                const cHex = isBattCharging ? '#8ba4f4' : '#b8d94e';
+                if (chartMeta && chartMeta.colorHex !== cHex) {
+                    openChart('soc', 'Persentase Baterai', '%', cHex);
+                } else {
+                    const ds = chartInstance.data.datasets[0];
+                    ds.pointBackgroundColor = battDailyHist.charging.map((chg) => chartColor(chg ? '#8ba4f4' : '#b8d94e'));
+                    ds.pointRadius = battDailyHist.labels.length > 60 ? 2 : 3;
+                    chartInstance.update();
+                }
+            } else if (activeChartKey !== '' && chartInstance !== null) {
+                chartInstance.update();
+            }
 
             // Sinkronisasi status manual & aktuator dari firmware
             if (data.manual !== undefined) {
@@ -3202,7 +3212,6 @@
 
         window.onload = function () {
             applyTheme(themeMode, false);
-            initBatteryChart();
             initMQTT();
             updateSectorDisplay();
             updateNightStatusUI();
