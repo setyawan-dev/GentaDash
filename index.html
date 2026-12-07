@@ -135,16 +135,22 @@
                 </div>
 
                 <!-- KAPASITAS BATERAI -->
-                <div class="quick-batt-box" id="quickBattBox" onclick="openBatteryChart()">
-                    <div class="qb-top">
+                <div class="quick-batt-box" id="quickBattBox">
+                    <div class="qb-top" onclick="toggleBatteryChart()" role="button" tabindex="0" aria-expanded="true" aria-controls="battChartWrap" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleBatteryChart();}">
                         <div class="qb-title-wrap">
                             <span class="qb-label"><svg class="ico ico-xs" aria-hidden="true"><use href="#i-battery"/></svg> Baterai</span>
                             <span class="qb-status-pill" id="valBattStatus">Idle/Standby</span>
                         </div>
-                        <div class="qb-soc-val" id="valBattSoC">--%</div>
+                        <div class="qb-right-wrap">
+                            <div class="qb-soc-val" id="valBattSoC">--%</div>
+                            <span class="qb-toggle-ico" id="battChartToggleIco" aria-hidden="true">▾</span>
+                        </div>
                     </div>
                     <div class="custom-progress-track" style="height: 6px; margin-top: 6px;">
                         <div id="battSocFill" class="custom-progress-fill fill-growth" style="width: 0%;"></div>
+                    </div>
+                    <div class="qb-chart-wrap" id="battChartWrap">
+                        <canvas id="battSocChart" aria-label="Grafik perubahan persentase baterai"></canvas>
                     </div>
                 </div>
 
