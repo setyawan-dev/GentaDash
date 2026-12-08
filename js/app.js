@@ -1208,10 +1208,9 @@
             if (l.includes('burung') || l.includes('bird')) return "BURUNG";
             return "HEWAN";
         }
-        function micAlarmThreshold() {
-            const sorted = [...micProfiles].sort((a, b) => a.db - b.db);
-            return sorted.length > 1 ? sorted[1].db : 75;
-        }
+        let lastFusionCategory = 0;
+        let lastFusionStatus = "";
+
         function evaluateActuators(threatType, sectorLabel, distance, soundLevel) {
             if (actuatorState.isManual) return;
             let threatLevel = "safe";
@@ -1224,13 +1223,21 @@
                 ? "🌙 Jadwal Malam Aktif (18:00 - 06:00) • Fototaksis Serangga/Wereng Malam"
                 : "☀️ Siang Hari • Standby (Lampu UV hanya menyala pada malam hari)";
 
-            // Hanya tampilan (silent): pemutaran suara diputuskan oleh fusi di alat
-            if (threatType === "BURUNG") {
+            // Pemicu pengusir hama hanya berasal dari hasil fusi (fusion.cpp: ai_v)
+            const fusionCat = actuatorState.simulationActive
+                ? (threatType === "BURUNG" ? 1 : (threatType === "HEWAN" ? 2 : 0))
+                : lastFusionCategory;
+
+            if (fusionCat === 1) {
                 threatLevel = "high";
-                triggerSpeaker(`🚨 Terdeteksi Burung di ${sectorLabel} (${distance}cm)`, false, true, 1);
-            } else if (threatType === "HEWAN") {
+                const info = lastFusionStatus || `Terdeteksi Burung di ${sectorLabel} (${distance}cm)`;
+                triggerSpeaker(`🚨 ${info}`, false, true, 1);
+            } else if (fusionCat === 2) {
                 threatLevel = "high";
-                triggerSpeaker(`🚨 Terdeteksi Tikus/Hewan di ${sectorLabel} (${distance}cm)`, false, true, 2);
+                const info = lastFusionStatus || `Terdeteksi Tikus/Hewan di ${sectorLabel} (${distance}cm)`;
+                triggerSpeaker(`🚨 ${info}`, false, true, 2);
+            } else if (threatType === "BURUNG" || threatType === "HEWAN") {
+                threatLevel = "warn";
             } else if (actuatorState.spkActive && spkRemainingSeconds > 0) {
                 threatLevel = "warn";
             }
@@ -2467,48 +2474,6 @@
         }
 
         /* ---------- Profil kalibrasi ---------- */
-        let micProfiles = loadList('micProfiles', [
-            { db: 60, label: "Angin / Normal" },
-            { db: 80, label: "Kepakan Hama Burung" }
-        ]);
-
-        function renderMicProfiles() {
-            micProfiles.sort((a, b) => a.db - b.db);
-            let html = "";
-            micProfiles.forEach((p, idx) => {
-                html += `<div class="list-chip-item">
-                    <span>&gt; ${esc(p.db)} dB : <b style="color:var(--blue-soft);">${esc(p.label)}</b></span>
-                    <button type="button" class="btn-outline btn-danger" style="padding:2px 7px; font-size:10px;" aria-label="Hapus profil" onclick="delMicProfile(${idx})">✖</button>
-                </div>`;
-            });
-            $('listMicProfiles').innerHTML = html;
-        }
-
-        function addMicProfile() {
-            if (!requireFullAccess('Menambah kalibrasi ambang batas mic')) return;
-            GentaAlert.fire({
-                icon: 'info',
-                title: 'Tambah ambang batas mic',
-                text: 'Suara di atas nilai ini dikenali sebagai profil yang Anda beri nama.',
-                fields: [
-                    { name: 'db', type: 'number', label: 'Minimal dB ambang batas', placeholder: 'mis. 75', min: 0, max: 150, suffix: 'dB' },
-                    { name: 'label', type: 'text', label: 'Identifikasi suara / nama hama', placeholder: 'mis. Kepakan burung', maxLength: 40 }
-                ],
-                showCancelButton: true,
-                confirmButtonText: 'Simpan',
-                cancelButtonText: 'Batal'
-            }).then((r) => {
-                if (!r.isConfirmed) return;
-                micProfiles.push({ db: r.values.db, label: r.values.label });
-                saveProfiles();
-                GentaAlert.toast({ icon: 'success', title: 'Ambang batas ditambahkan', text: '> ' + r.values.db + ' dB • ' + r.values.label });
-            });
-        }
-        function delMicProfile(idx) {
-            if (!requireFullAccess('Menghapus kalibrasi mic')) return;
-            micProfiles.splice(idx, 1); saveProfiles();
-        }
-
         const DEFAULT_SPEAKER_TRACKS = [
             { track: 1, label: "Suara Elang Pengusir Burung #1", isAlarm: true },
             { track: 2, label: "Ultrasonik Pengusir Tikus #1", isAlarm: true },
@@ -2651,15 +2616,12 @@
         }
 
         function saveProfiles() {
-            lsSet('micProfiles', JSON.stringify(micProfiles));
             lsSet('speakerTracks', JSON.stringify(speakerTracks));
             lsSet('radarProfiles', JSON.stringify(radarProfiles));
-            renderMicProfiles();
             renderSpeakerTracks();
             renderRadarProfiles();
         }
 
-        renderMicProfiles();
         renderSpeakerTracks();
         renderRadarProfiles();
         syncVolumeUI();
@@ -2973,6 +2935,8 @@
             const sig = toNum(data.sig) || 0;
             const ai_str = data.ai_s || "--";
             const ai_val = toNum(data.ai_v) || 0;
+            lastFusionCategory = ai_val;
+            lastFusionStatus = data.fusion || "";
 
             if (!actuatorState.simulationActive) lastSound = (snd !== null && snd > 15) ? snd : 0;
 
@@ -3077,18 +3041,8 @@
 
             const sndOk = snd !== null && snd > 15;
             if (!actuatorState.simulationActive) $('valSound').innerText = sndOk ? snd.toFixed(1) : "--";
-            let micClass = "Normal";
-            let isLoudAlarm = false;
-            if (sndOk) {
-                const sorted = [...micProfiles].sort((a, b) => a.db - b.db);
-                for (let i = sorted.length - 1; i >= 0; i--) {
-                    if (snd >= sorted[i].db) {
-                        micClass = sorted[i].label;
-                        if (i > 0) isLoudAlarm = true;
-                        break;
-                    }
-                }
-            }
+            const micClass = !sndOk ? "Mic Tidak Aktif" : (ai_val > 0 ? ai_str : "Aman (Fusi AI)");
+            const isLoudAlarm = sndOk && (ai_val > 0 || !aiSafe);
             $('valMicClass').innerText = micClass;
             $('valMicClass').style.color = isLoudAlarm ? "var(--wine-soft)" : "var(--text-muted)";
 
