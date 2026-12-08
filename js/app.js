@@ -1757,6 +1757,48 @@
             else if (mqLight.addListener) mqLight.addListener(onSystemThemeChange);
         }
 
+        function computeChartYScale(seriesData, sensorKey) {
+            const vals = Array.isArray(seriesData)
+                ? seriesData.filter((v) => typeof v === 'number' && Number.isFinite(v))
+                : [];
+            const minDecimals = (sensorKey === 'batt' || sensorKey === 'vpd') ? 1 : 0;
+            if (vals.length === 0) {
+                return { min: undefined, max: undefined, decimals: minDecimals };
+            }
+            const dataMin = Math.min(...vals);
+            const dataMax = Math.max(...vals);
+            const span = dataMax - dataMin;
+            const pad = span > 0 ? span * 0.15 : (sensorKey === 'ai' ? 0.5 : 0.05);
+
+            let yMin = dataMin - pad;
+            let yMax = dataMax + pad;
+            const allowNegative = sensorKey === 'temp' || sensorKey === 'alt';
+            if (!allowNegative && dataMin >= 0 && yMin < 0) {
+                yMin = 0;
+            }
+            if (sensorKey === 'soc' && dataMax <= 100 && yMax > 100) {
+                yMax = 100;
+            }
+
+            const step = (yMax - yMin) / 5;
+            let decimals = minDecimals;
+            if (step < 0.01) decimals = 4;
+            else if (step < 0.1) decimals = 3;
+            else if (step < 1) decimals = 2;
+            else if (step < 10) decimals = Math.max(minDecimals, 1);
+
+            return { min: yMin, max: yMax, decimals };
+        }
+
+        function applyTightChartYScale(chart, seriesData, sensorKey) {
+            if (!chart || !chart.options || !chart.options.scales || !chart.options.scales.y) return;
+            const yScale = computeChartYScale(seriesData, sensorKey);
+            chart.options.scales.y.min = yScale.min;
+            chart.options.scales.y.max = yScale.max;
+            if (chartMeta) chartMeta.yDecimals = yScale.decimals;
+            return yScale;
+        }
+
         /* ---------- Modal grafik ---------- */
         function openChart(sensorKey, title, unit, colorHex) {
             if (typeof Chart === 'undefined') {
@@ -1770,7 +1812,7 @@
                 }).then((r) => { if (r.isConfirmed) location.reload(); });
                 return;
             }
-            chartMeta = { sensorKey, title, unit, colorHex };
+            chartMeta = { sensorKey, title, unit, colorHex, yDecimals: 1 };
             activeChartKey = sensorKey;
             $('chartModalTitle').innerText = title;
             const subEl = $('chartModalSubtitle');
@@ -1797,6 +1839,9 @@
 
             const labels = isSoc ? battDailyHist.labels : histLabels;
             const seriesData = isSoc ? battDailyHist.soc : histData[sensorKey];
+            const yScale = computeChartYScale(seriesData, sensorKey);
+            chartMeta.yDecimals = yScale.decimals;
+            const unitSuffix = unit ? (unit === '%' ? '%' : ' ' + unit) : '';
             const pointBg = isSoc
                 ? battDailyHist.charging.map((chg) => chartColor(chg ? '#8ba4f4' : '#b8d94e'))
                 : color;
@@ -1831,12 +1876,20 @@
                             borderColor: themeVar('--border-strong'),
                             borderWidth: 1,
                             padding: 8,
-                            callbacks: isSoc ? {
+                            callbacks: {
                                 label: (ctxItem) => {
-                                    const chg = battDailyHist.charging[ctxItem.dataIndex];
-                                    return ` ${ctxItem.parsed.y}% (${chg ? 'Mode Charge' : 'Mode Normal'})`;
+                                    const raw = ctxItem.parsed.y;
+                                    const dec = (sensorKey === 'ai' && Number.isInteger(raw))
+                                        ? 0
+                                        : Math.max((sensorKey === 'batt' || sensorKey === 'vpd') ? 2 : 1, chartMeta ? chartMeta.yDecimals : yScale.decimals);
+                                    const valStr = Number.isFinite(raw) ? Number(raw).toFixed(dec) : '--';
+                                    if (isSoc) {
+                                        const chg = battDailyHist.charging[ctxItem.dataIndex];
+                                        return ` ${valStr}% (${chg ? 'Mode Charge' : 'Mode Normal'})`;
+                                    }
+                                    return ` ${valStr}${unitSuffix}`;
                                 }
-                            } : undefined
+                            }
                         }
                     },
                     scales: {
@@ -1845,11 +1898,15 @@
                             grid: { color: gridColor },
                             ticks: {
                                 font: { size: 9 },
-                                callback: isSoc ? (val) => val + '%' : undefined
+                                maxTicksLimit: 6,
+                                callback: (val) => {
+                                    const dec = chartMeta ? chartMeta.yDecimals : yScale.decimals;
+                                    return Number(val).toFixed(dec) + unitSuffix;
+                                }
                             },
-                            min: isSoc ? 0 : undefined,
-                            max: isSoc ? 100 : undefined,
-                            beginAtZero: ['sound', 'current', 'power', 'ai', 'soc'].includes(sensorKey)
+                            min: yScale.min,
+                            max: yScale.max,
+                            beginAtZero: false
                         }
                     }
                 }
@@ -3067,9 +3124,11 @@
                     const ds = chartInstance.data.datasets[0];
                     ds.pointBackgroundColor = battDailyHist.charging.map((chg) => chartColor(chg ? '#8ba4f4' : '#b8d94e'));
                     ds.pointRadius = battDailyHist.labels.length > 60 ? 2 : 3;
+                    applyTightChartYScale(chartInstance, ds.data, 'soc');
                     chartInstance.update();
                 }
             } else if (activeChartKey !== '' && chartInstance !== null) {
+                applyTightChartYScale(chartInstance, chartInstance.data.datasets[0].data, activeChartKey);
                 chartInstance.update();
             }
 
