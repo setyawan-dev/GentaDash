@@ -1103,6 +1103,10 @@
         const BATT_DAILY_STORAGE_KEY = 'genta_batt_daily_hist';
         const BATT_DAILY_MIN_INTERVAL_MS = 30000;
         const BATT_DAILY_MAX_POINTS = 2880;
+        const SOC_VIEW_MAX_POINTS = 30;
+        let socLiveView = { labels: [], soc: [], charging: [] };
+        let socChartTimer = null;
+        let lastSocLiveVal = null;
         let lastBattSavedMs = 0;
         let lastBattSavedCharging = null;
 
@@ -1832,8 +1836,20 @@
 
             applyChartTheme();
             const isSoc = sensorKey === 'soc';
+            if (socChartTimer) { clearInterval(socChartTimer); socChartTimer = null; }
             if (isSoc && battDailyHist.date !== getTodayDateKey()) {
                 battDailyHist = loadDailyBatteryHistory();
+            }
+            if (isSoc) {
+                const n = Math.min(SOC_VIEW_MAX_POINTS, battDailyHist.labels.length);
+                socLiveView = {
+                    labels: battDailyHist.labels.slice(-n),
+                    soc: battDailyHist.soc.slice(-n),
+                    charging: battDailyHist.charging.slice(-n)
+                };
+                if (lastSocLiveVal === null && socLiveView.soc.length > 0) {
+                    lastSocLiveVal = socLiveView.soc[socLiveView.soc.length - 1];
+                }
             }
             const color = chartColor(colorHex);
             const ctx = $('sensorChart').getContext('2d');
@@ -1844,13 +1860,13 @@
             gradient.addColorStop(1, color + '05');
             const gridColor = themeVar('--border-subtle');
 
-            const labels = isSoc ? battDailyHist.labels : histLabels;
-            const seriesData = isSoc ? battDailyHist.soc : histData[sensorKey];
+            const labels = isSoc ? socLiveView.labels : histLabels;
+            const seriesData = isSoc ? socLiveView.soc : histData[sensorKey];
             const yScale = computeChartYScale(seriesData, sensorKey);
             chartMeta.yDecimals = yScale.decimals;
             const unitSuffix = unit ? (unit === '%' ? '%' : ' ' + unit) : '';
             const pointBg = isSoc
-                ? battDailyHist.charging.map((chg) => chartColor(chg ? '#8ba4f4' : '#b8d94e'))
+                ? socLiveView.charging.map((chg) => chartColor(chg ? '#8ba4f4' : '#b8d94e'))
                 : color;
 
             chartInstance = new Chart(ctx, {
@@ -1891,7 +1907,7 @@
                                         : Math.max((sensorKey === 'batt' || sensorKey === 'vpd') ? 2 : 1, chartMeta ? chartMeta.yDecimals : yScale.decimals);
                                     const valStr = Number.isFinite(raw) ? Number(raw).toFixed(dec) : '--';
                                     if (isSoc) {
-                                        const chg = battDailyHist.charging[ctxItem.dataIndex];
+                                        const chg = socLiveView.charging[ctxItem.dataIndex];
                                         return ` ${valStr}% (${chg ? 'Mode Charge' : 'Mode Normal'})`;
                                     }
                                     return ` ${valStr}${unitSuffix}`;
@@ -1918,6 +1934,30 @@
                     }
                 }
             });
+
+            if (isSoc) {
+                socChartTimer = setInterval(tickSocLiveChart, 1000);
+            }
+        }
+
+        function tickSocLiveChart() {
+            if (activeChartKey !== 'soc' || !chartInstance || lastSocLiveVal === null) return;
+            const now = new Date();
+            const tStr = [now.getHours(), now.getMinutes(), now.getSeconds()]
+                .map((n) => String(n).padStart(2, '0')).join(":");
+            socLiveView.labels.push(tStr);
+            socLiveView.soc.push(lastSocLiveVal);
+            socLiveView.charging.push(!!lastBattCharging);
+            if (socLiveView.labels.length > SOC_VIEW_MAX_POINTS) {
+                socLiveView.labels.shift();
+                socLiveView.soc.shift();
+                socLiveView.charging.shift();
+            }
+            const ds = chartInstance.data.datasets[0];
+            ds.pointBackgroundColor = socLiveView.charging.map((chg) => chartColor(chg ? '#8ba4f4' : '#b8d94e'));
+            ds.pointRadius = 3;
+            applyTightChartYScale(chartInstance, ds.data, 'soc');
+            chartInstance.update('none');
         }
 
         function openBatteryChart() {
@@ -1925,6 +1965,7 @@
         }
 
         function closeChart() {
+            if (socChartTimer) { clearInterval(socChartTimer); socChartTimer = null; }
             $('chartModal').style.display = 'none';
             activeChartKey = '';
             chartMeta = null;
@@ -3068,7 +3109,8 @@
             const isBattCharging = !!(battState && battState.charging);
             lastBattCharging = isBattCharging;
             if (battState) {
-                pushDailyBatteryHistory(timeStr, parseFloat(battState.soc.toFixed(1)), isBattCharging);
+                lastSocLiveVal = parseFloat(battState.soc.toFixed(1));
+                pushDailyBatteryHistory(timeStr, lastSocLiveVal, isBattCharging);
             }
             if (activeChartKey === 'soc' && chartInstance !== null) {
                 const cHex = isBattCharging ? '#8ba4f4' : '#b8d94e';
@@ -3076,10 +3118,10 @@
                     openChart('soc', 'Persentase Baterai', '%', cHex);
                 } else {
                     const ds = chartInstance.data.datasets[0];
-                    ds.pointBackgroundColor = battDailyHist.charging.map((chg) => chartColor(chg ? '#8ba4f4' : '#b8d94e'));
-                    ds.pointRadius = battDailyHist.labels.length > 60 ? 2 : 3;
+                    ds.pointBackgroundColor = socLiveView.charging.map((chg) => chartColor(chg ? '#8ba4f4' : '#b8d94e'));
+                    ds.pointRadius = 3;
                     applyTightChartYScale(chartInstance, ds.data, 'soc');
-                    chartInstance.update();
+                    chartInstance.update('none');
                 }
             } else if (activeChartKey !== '' && chartInstance !== null) {
                 applyTightChartYScale(chartInstance, chartInstance.data.datasets[0].data, activeChartKey);
